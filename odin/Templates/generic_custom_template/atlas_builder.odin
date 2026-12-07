@@ -46,13 +46,11 @@ ATLAS_ODIN_OUTPUT_PATH :: "source/atlas.odin"
 // Set to false to not crop atlas after generation.
 ATLAS_CROP :: true
 
-// If you have a tileset (texture with tileset_) prefix, then this is says how many tiles wide it is
-TILESET_WIDTH :: 10
-
-// The NxN pixel size of each tile.
+// The NxN size of each tile (you can import tilesets by giving textures the prefix `tileset_`)
+// Note that the width and height of the tileset image must be multiple of TILE_SIZE.
 TILE_SIZE :: 8
 
-// Add padding to tiles by adding a pixel border around it and copying  there.
+// Add padding to tiles by adding a pixel border around it and copying there.
 // This helps with bleeding when doing subpixel camera movements.
 TILE_ADD_PADDING :: true
 
@@ -130,10 +128,12 @@ Texture_Data :: struct {
 }
 
 Tileset :: struct {
+	name:                string,
 	pixels:              []Color,
 	pixels_size:         Vec2i,
 	visible_pixels_size: Vec2i,
 	offset:              Vec2i,
+	packed_rects:        [dynamic]Atlas_Tile_Rect,
 }
 
 Animation :: struct {
@@ -149,6 +149,16 @@ Image :: struct {
 	data:   []Color,
 	width:  int,
 	height: int,
+}
+
+Color_F32 :: [4]f32
+
+color_f32 :: proc(c: Color) -> Color_F32 {
+	return {f32(c.r) / 255, f32(c.g) / 255, f32(c.b) / 255, f32(c.a) / 255}
+}
+
+color_from_f32 :: proc(c: Color_F32) -> Color {
+	return {u8(c.r * 255), u8(c.g * 255), u8(c.b * 255), u8(c.a * 255)}
 }
 
 draw_image :: proc(to: ^Image, from: Image, source: Rect, pos: Vec2i) {
@@ -178,7 +188,16 @@ draw_image :: proc(to: ^Image, from: Image, source: Rect, pos: Vec2i) {
 
 			from_idx := sy * from.width + sx
 			to_idx := dy * to.width + dx
-			to.data[to_idx] = from.data[from_idx]
+
+
+			if to.data[to_idx].a == 0 {
+				to.data[to_idx] = from.data[from_idx]
+			} else {
+				f := color_f32(from.data[from_idx])
+				t := color_f32(to.data[to_idx])
+
+				to.data[to_idx] = color_from_f32(t * (1 - f.a) + f * f.a)
+			}
 		}
 	}
 }
@@ -219,12 +238,12 @@ asset_name :: proc(path: string) -> string {
 	return fmt.tprintf("%s", strings.to_ada_case(slashpath.name(slashpath.base(path))))
 }
 
-load_png_tileset :: proc(filename: string, t: ^Tileset) {
-	data, data_ok := os.read_entire_file_from_path(filename, context.allocator)
+load_png_tileset :: proc(filename: string) -> (Tileset, bool) {
+	data, error := os.read_entire_file_from_path(filename, context.allocator)
 
-	if data_ok != nil {
+	if error != os.ERROR_NONE {
 		log.error("Failed loading tileset", filename)
-		return
+		return {}, false
 	}
 
 	defer delete(data)
@@ -233,7 +252,7 @@ load_png_tileset :: proc(filename: string, t: ^Tileset) {
 
 	if err != nil {
 		log.error("PNG load error", err)
-		return
+		return {}, false
 	}
 
 	defer png.destroy(img)
@@ -242,35 +261,40 @@ load_png_tileset :: proc(filename: string, t: ^Tileset) {
 		log.error(
 			"Only 8 bpp, 4 channels PNG supported (this can probably be fixed by doing some work in `load_png_texture_data`",
 		)
-		return
+		return {}, false
 	}
 
-	pixels_size := TILE_SIZE * TILESET_WIDTH
-	t.pixels = slice.clone(slice.reinterpret([]Color, img.pixels.buf[:]))
-	t.offset = {0, 0}
-	t.pixels_size = {pixels_size, pixels_size}
-	t.visible_pixels_size = {pixels_size, pixels_size}
+	assert(img.width % TILE_SIZE == 0, "Tileset width is not divisbile by TILE_SIZE!")
+	assert(img.height % TILE_SIZE == 0, "Tileset height is not divisbile by TILE_SIZE!")
+
+	t := Tileset {
+		pixels              = slice.clone(slice.reinterpret([]Color, img.pixels.buf[:])),
+		offset              = {0, 0},
+		pixels_size         = {img.width, img.height},
+		visible_pixels_size = {img.width, img.height},
+	}
+
+	return t, true
 }
 
 // Loads a tileset. Currently only supports .ase tilesets
-load_tileset :: proc(filename: string, t: ^Tileset) {
-	data, data_ok := os.read_entire_file_from_path(filename, context.allocator)
+load_tileset :: proc(filename: string) -> (Tileset, bool) {
+	data, error := os.read_entire_file_from_path(filename, context.allocator)
 
-	if data_ok != nil {
+	if error != os.ERROR_NONE {
 		log.error("Failed loading tileset", filename)
-		return
+		return {}, false
 	}
-
 	defer delete(data)
-	doc: ase.Document
 
+	doc: ase.Document
 	umerr := ase.unmarshal(&doc, data[:])
+	defer ase.destroy_doc(&doc)
+
 	if umerr != nil {
 		log.error("Aseprite unmarshal error", umerr)
-		return
+		return {}, false
 	}
-
-	defer ase.destroy_doc(&doc)
 
 	indexed := doc.header.color_depth == .Indexed
 	palette: ase.Palette_Chunk
@@ -289,31 +313,87 @@ load_tileset :: proc(filename: string, t: ^Tileset) {
 		log.error("Document is indexed, but found no palette!")
 	}
 
+	visible_layers := make(map[u16]bool)
+	defer delete(visible_layers)
+	layer_index: u16
 	for f in doc.frames {
-		for c in f.chunks {
-			#partial switch cv in c {
-			case ase.Cel_Chunk:
-				if cl, ok := cv.cel.(ase.Com_Image_Cel); ok {
-					if indexed {
-						t.pixels = make([]Color, int(cl.width) * int(cl.height))
-						for p, idx in cl.pixels {
-							if p == 0 {
-								continue
-							}
-
-							t.pixels[idx] = Color(palette.entries[u32(p)].color)
-						}
-					} else {
-						t.pixels = slice.clone(slice.reinterpret([]Color, cl.pixels))
-					}
-
-					t.offset = {int(cv.x), int(cv.y)}
-					t.pixels_size = {int(cl.width), int(cl.height)}
-					t.visible_pixels_size = {int(doc.header.width), int(doc.header.height)}
+		for &c in f.chunks {
+			#partial switch &c in c {
+			case ase.Layer_Chunk:
+				if ase.Layer_Chunk_Flag.Visiable in c.flags {
+					visible_layers[layer_index] = true
 				}
+				layer_index += 1
 			}
 		}
 	}
+
+	if len(visible_layers) == 0 {
+		log.error("No visible layers in document", filename)
+		return {}, false
+	}
+
+	combined_layers := Image {
+		data   = make([]Color, int(doc.header.width * doc.header.height)),
+		width  = int(doc.header.width),
+		height = int(doc.header.height),
+	}
+
+	for &f in doc.frames {
+		cels: [dynamic]^ase.Cel_Chunk
+
+		for &c in f.chunks {
+			#partial switch &cv in c {
+			case ase.Cel_Chunk:
+				if cv.layer_index in visible_layers {
+					if _, ok := cv.cel.(ase.Com_Image_Cel); !ok {
+						append(&cels, &cv)
+					}
+				}
+			}
+		}
+
+		slice.sort_by(cels[:], cel_layer_sort)
+
+		for cv in cels {
+			cl := cv.cel.(ase.Com_Image_Cel)
+			cel_pixels: []Color
+
+			if indexed {
+				cel_pixels = make([]Color, int(cl.width) * int(cl.height))
+				for p, idx in cl.pixels {
+					if p == 0 {
+						continue
+					}
+
+					cel_pixels[idx] = Color(palette.entries[u32(p)].color)
+				}
+			} else {
+				cel_pixels = slice.reinterpret([]Color, cl.pixels)
+			}
+
+			from := Image {
+				data   = cel_pixels,
+				width  = int(cl.width),
+				height = int(cl.height),
+			}
+
+			source := Rect{0, 0, int(cl.width), int(cl.height)}
+
+			dest_pos := Vec2i{int(cv.x), int(cv.y)}
+
+			draw_image(&combined_layers, from, source, dest_pos)
+		}
+	}
+
+
+	t := Tileset {
+		pixels              = combined_layers.data,
+		pixels_size         = {combined_layers.width, combined_layers.height},
+		visible_pixels_size = {combined_layers.width, combined_layers.height},
+	}
+
+	return t, true
 }
 
 load_ase_texture_data :: proc(
@@ -321,22 +401,20 @@ load_ase_texture_data :: proc(
 	textures: ^[dynamic]Texture_Data,
 	animations: ^[dynamic]Animation,
 ) {
-	data, data_ok := os.read_entire_file_from_path(filename, context.allocator)
+	data, error := os.read_entire_file_from_path(filename, context.allocator)
 
-	if data_ok != nil {
-		log.error("Failed loading ASE texture data", filename)
+	if error != os.ERROR_NONE {
 		return
 	}
 
 	doc: ase.Document
-
 	umerr := ase.unmarshal(&doc, data[:])
+	defer ase.destroy_doc(&doc)
+
 	if umerr != nil {
 		log.error("Aseprite unmarshal error", umerr)
 		return
 	}
-
-	defer ase.destroy_doc(&doc)
 
 	document_rect := Rect{0, 0, int(doc.header.width), int(doc.header.height)}
 
@@ -421,12 +499,23 @@ load_ase_texture_data :: proc(
 		}
 
 		if len(cels) == 0 {
+			td := Texture_Data {
+				source_size   = {0, 0},
+				source_offset = {0, 0},
+				pixels_size   = {0, 0},
+				document_size = {int(doc.header.width), int(doc.header.height)},
+				duration      = duration,
+				name          = animated ? fmt.tprint(base_name, frame_idx, sep = "") : base_name,
+				pixels        = nil,
+			}
+
+			append(textures, td)
+			frame_idx += 1
+
 			continue
 		}
 
-		slice.sort_by(cels[:], proc(i, j: ^ase.Cel_Chunk) -> bool {
-			return i.layer_index < j.layer_index
-		})
+		slice.sort_by(cels[:], cel_layer_sort)
 
 		s := cel_max - cel_min
 		pixels := make([]Color, int(s.x * s.y))
@@ -516,10 +605,10 @@ load_ase_texture_data :: proc(
 }
 
 load_png_texture_data :: proc(filename: string, textures: ^[dynamic]Texture_Data) {
-	data, data_ok := os.read_entire_file_from_path(filename, context.allocator)
+	data, error := os.read_entire_file_from_path(filename, context.allocator)
 
-	if data_ok != nil {
-		log.error("Failed loading PNG texture data", filename)
+	if error != os.ERROR_NONE {
+		log.error("Failed loading tileset", filename)
 		return
 	}
 
@@ -553,6 +642,14 @@ load_png_texture_data :: proc(filename: string, textures: ^[dynamic]Texture_Data
 	append(textures, td)
 }
 
+cel_layer_sort :: proc(i, j: ^ase.Cel_Chunk) -> bool {
+	// https://github.com/aseprite/aseprite/blob/main/docs/ase-file-specs.md#note5
+	ior := i.layer_index + ase.WORD(i.z_index)
+	jor := j.layer_index + ase.WORD(j.z_index)
+	return ior < jor || (ior == jor && i.z_index < j.z_index)
+}
+
+
 default_context: runtime.Context
 
 main :: proc() {
@@ -576,7 +673,7 @@ main :: proc() {
 			if ferr != nil {
 				log.panic("stat failed")
 			}
-			if file_info.type != .Directory {
+			if file_info.type != os.File_Type.Directory {
 				log.panic("not a directory")
 			}
 		}
@@ -591,7 +688,7 @@ main :: proc() {
 		return time.diff(i.creation_time, j.creation_time) > 0
 	})
 
-	tileset: Tileset
+	tilesets: [dynamic]Tileset
 
 	for fi in file_infos {
 		is_ase := strings.has_suffix(fi.name, ".ase") || strings.has_suffix(fi.name, ".aseprite")
@@ -599,11 +696,18 @@ main :: proc() {
 		if is_ase || is_png {
 			path := fmt.tprintf("%s/%s", TEXTURES_DIR, fi.name)
 			if strings.has_prefix(fi.name, "tileset") {
+				t: Tileset
+				t_ok: bool
+
 				if is_ase {
-					load_tileset(path, &tileset)
+					t, t_ok = load_tileset(path)
+				} else if is_png {
+					t, t_ok = load_png_tileset(path)
 				}
-				if is_png {
-					load_png_tileset(path, &tileset)
+
+				if t_ok {
+					t.name = slashpath.name(fi.name)
+					append(&tilesets, t)
 				}
 			} else if is_ase {
 				load_ase_texture_data(path, &textures, &animations)
@@ -618,45 +722,27 @@ main :: proc() {
 	stbrp.init_target(&rc, ATLAS_SIZE, ATLAS_SIZE, raw_data(rc_nodes[:]), ATLAS_SIZE)
 
 	letters := utf8.string_to_runes(LETTERS_IN_FONT)
-
-	pack_rects: [dynamic]stbrp.Rect
 	glyphs: []Glyph
 
-	PackRectType :: enum {
+	Pack_Rect_Type :: enum {
 		Texture,
 		Glyph,
 		Tile,
 		ShapesTexture,
 	}
 
-	make_pack_rect_id :: proc(id: i32, type: PackRectType) -> i32 {
-		t := u32(type)
-		t <<= 29
-		t |= u32(id)
-		return i32(t)
+	Pack_Rect_Item :: struct {
+		type: Pack_Rect_Type,
+		idx:  int,
+		x:    int,
+		y:    int,
 	}
 
-	make_tile_id :: proc(x, y: int) -> i32 {
-		id: i32 = i32(x)
-		id <<= 13
-		return id | i32(y)
-	}
+	pack_rects: [dynamic]stbrp.Rect
+	pack_rects_items: [dynamic]Pack_Rect_Item
 
-	idx_from_rect_id :: proc(id: i32) -> int {
-		return int((u32(id) << 3) >> 3)
-	}
-
-	x_y_from_tile_id :: proc(id: i32) -> (x, y: int) {
-		id_type_stripped := idx_from_rect_id(id)
-		return int(id_type_stripped >> 13), int((u32(id_type_stripped) << 19) >> 19)
-	}
-
-	rect_id_type :: proc(i: i32) -> PackRectType {
-		return PackRectType(i >> 29)
-	}
-
-	if font_data, ok := os.read_entire_file_from_path(FONT_FILENAME, context.allocator);
-	   ok == nil {
+	if font_data, error := os.read_entire_file_from_path(FONT_FILENAME, context.allocator);
+	   error == os.ERROR_NONE {
 		fi: stbtt.fontinfo
 		if stbtt.InitFont(&fi, raw_data(font_data), 0) {
 			scale_factor := stbtt.ScaleForPixelHeight(&fi, FONT_SIZE)
@@ -701,11 +787,13 @@ main :: proc() {
 				append(
 					&pack_rects,
 					stbrp.Rect {
-						id = make_pack_rect_id(i32(r_idx), .Glyph),
+						id = i32(len(pack_rects_items)),
 						w = stbrp.Coord(w) + 2,
 						h = stbrp.Coord(h) + 2,
 					},
 				)
+
+				append(&pack_rects_items, Pack_Rect_Item{type = .Glyph, idx = r_idx})
 			}
 		}
 	} else {
@@ -716,56 +804,71 @@ main :: proc() {
 		append(
 			&pack_rects,
 			stbrp.Rect {
-				id = make_pack_rect_id(i32(idx), .Texture),
+				id = i32(len(pack_rects_items)),
 				w = stbrp.Coord(t.source_size.x) + 1,
 				h = stbrp.Coord(t.source_size.y) + 1,
 			},
 		)
+
+		append(&pack_rects_items, Pack_Rect_Item{type = .Texture, idx = idx})
 	}
 
-	if tileset.pixels_size.x != 0 && tileset.pixels_size.y != 0 {
-		h := tileset.pixels_size.y / TILE_SIZE
-		w := tileset.pixels_size.x / TILE_SIZE
-		top_left := -tileset.offset
+	for &t, idx in tilesets {
+		if t.pixels_size.x != 0 && t.pixels_size.y != 0 {
+			h := t.pixels_size.y / TILE_SIZE
+			w := t.pixels_size.x / TILE_SIZE
+			top_left := -t.offset
 
-		t_img := Image {
-			data   = tileset.pixels,
-			width  = tileset.pixels_size.x,
-			height = tileset.pixels_size.y,
-		}
+			t_img := Image {
+				data   = t.pixels,
+				width  = t.pixels_size.x,
+				height = t.pixels_size.y,
+			}
 
-		for x in 0 ..< w {
-			for y in 0 ..< h {
-				tx := TILE_SIZE * x + top_left.x
-				ty := TILE_SIZE * y + top_left.y
+			for x in 0 ..< w {
+				for y in 0 ..< h {
+					tx := TILE_SIZE * x + top_left.x
+					ty := TILE_SIZE * y + top_left.y
 
-				all_blank := true
-				txx_loop: for txx in tx ..< tx + TILE_SIZE {
-					for tyy in ty ..< ty + TILE_SIZE {
-						if get_image_pixel(t_img, int(txx), int(tyy)) != {} {
-							all_blank = false
-							break txx_loop
+					all_blank := true
+					txx_loop: for txx in tx ..< tx + TILE_SIZE {
+						for tyy in ty ..< ty + TILE_SIZE {
+							if get_image_pixel(t_img, int(txx), int(tyy)) != {} {
+								all_blank = false
+								break txx_loop
+							}
 						}
 					}
-				}
 
-				if all_blank {
-					continue
-				}
+					if all_blank {
+						continue
+					}
 
-				append(
-					&pack_rects,
-					stbrp.Rect {
-						id = make_pack_rect_id(make_tile_id(x, y), .Tile),
-						w = TILE_SIZE + 2,
-						h = TILE_SIZE + 2,
-					},
-				)
+					pad: stbrp.Coord = TILE_ADD_PADDING ? 3 : 1
+
+					append(
+						&pack_rects,
+						stbrp.Rect {
+							id = i32(len(pack_rects_items)),
+							w = TILE_SIZE + pad,
+							h = TILE_SIZE + pad,
+						},
+					)
+
+					append(
+						&pack_rects_items,
+						Pack_Rect_Item{type = .Tile, idx = idx, x = x, y = y},
+					)
+				}
 			}
 		}
 	}
 
-	append(&pack_rects, stbrp.Rect{id = make_pack_rect_id(0, .ShapesTexture), w = 11, h = 11})
+	append(&pack_rects, stbrp.Rect{id = i32(len(pack_rects_items)), w = 11, h = 11})
+
+	append(&pack_rects_items, Pack_Rect_Item{type = .ShapesTexture})
+
+	assert(len(pack_rects) == len(pack_rects_items))
 
 	rect_pack_res := stbrp.pack_rects(&rc, raw_data(pack_rects), i32(len(pack_rects)))
 
@@ -780,20 +883,19 @@ main :: proc() {
 		height = ATLAS_SIZE,
 	}
 	atlas_textures: [dynamic]Atlas_Texture_Rect
-	atlas_tiles: [dynamic]Atlas_Tile_Rect
 
 	atlas_glyphs: [dynamic]Atlas_Glyph
 	shapes_texture_rect: Rect
 
 	for rp in pack_rects {
-		type := rect_id_type(rp.id)
+		item := pack_rects_items[rp.id]
 
-		switch type {
+		switch item.type {
 		case .ShapesTexture:
 			shapes_texture_rect = Rect{int(rp.x), int(rp.y), 10, 10}
 			draw_image_rectangle(&atlas, shapes_texture_rect, {255, 255, 255, 255})
 		case .Texture:
-			idx := idx_from_rect_id(rp.id)
+			idx := item.idx
 
 			t := textures[idx]
 
@@ -823,7 +925,7 @@ main :: proc() {
 
 			append(&atlas_textures, ar)
 		case .Glyph:
-			idx := idx_from_rect_id(rp.id)
+			idx := item.idx
 			g := glyphs[idx]
 			img := g.image
 
@@ -839,7 +941,8 @@ main :: proc() {
 
 			append(&atlas_glyphs, ag)
 		case .Tile:
-			ix, iy := x_y_from_tile_id(rp.id)
+			ix, iy := item.x, item.y
+			tileset := &tilesets[item.idx]
 
 			x := TILE_SIZE * ix
 			y := TILE_SIZE * iy
@@ -853,9 +956,10 @@ main :: proc() {
 			}
 
 			source := Rect{x + top_left.x, y + top_left.y, TILE_SIZE, TILE_SIZE}
-			dest := Rect{int(rp.x) + 1, int(rp.y) + 1, source.width, source.height}
+			offset := TILE_ADD_PADDING == true ? 1 : 0
+			dest := Rect{int(rp.x) + offset, int(rp.y) + offset, source.width, source.height}
 
-			draw_image(&atlas, t_img, source, {int(rp.x), int(rp.y)})
+			draw_image(&atlas, t_img, source, {int(dest.x), int(dest.y)})
 
 			when TILE_ADD_PADDING {
 				ts :: TILE_SIZE
@@ -893,7 +997,7 @@ main :: proc() {
 				coord = {ix, iy},
 			}
 
-			append(&atlas_tiles, at)
+			append(&tileset.packed_rects, at)
 		}
 	}
 
@@ -927,13 +1031,7 @@ main :: proc() {
 		if dir != "" {
 			os.make_directory(dir)
 		}
-		err := os.write_entire_file_from_bytes(
-			ATLAS_PNG_OUTPUT_PATH,
-			slice.bytes_from_ptr(data, int(size)),
-		)
-		if err != nil {
-			log.error("Failed to write atlas PNG", err)
-		}
+		_ = os.write_entire_file(ATLAS_PNG_OUTPUT_PATH, slice.bytes_from_ptr(data, int(size)))
 	}
 
 	stbim.write_png_to_func(
@@ -946,7 +1044,11 @@ main :: proc() {
 		ATLAS_SIZE * size_of(Color),
 	)
 
-	f, _ := os.open(ATLAS_ODIN_OUTPUT_PATH, os.O_WRONLY | os.O_CREATE | os.O_TRUNC)
+	f, _ := os.open(
+		ATLAS_ODIN_OUTPUT_PATH,
+		os.O_WRONLY | os.O_CREATE | os.O_TRUNC,
+		{.Read_User, .Write_User, .Read_Group, .Read_Other},
+	)
 	defer os.close(f)
 
 	fmt.fprintln(f, "// This file is generated by running the atlas_builder.")
@@ -1095,34 +1197,52 @@ main :: proc() {
 
 	fmt.fprintln(f, "}\n")
 
+	for &t in tilesets {
+		w := t.pixels_size.x / TILE_SIZE
+		h := t.pixels_size.y / TILE_SIZE
 
-	fmt.fprintln(f, "// All these are pre-generated so you can save tile IDs to data without")
-	fmt.fprintln(f, "// worrying about their order changing later.")
-	fmt.fprintln(f, "Tile_Id :: enum {")
-	for y in 0 ..< TILESET_WIDTH {
-		for x in 0 ..< TILESET_WIDTH {
-			fmt.fprintf(f, "\tT0Y%vX%v,\n", y, x)
+		fmt.fprintln(f, "// The rect inside the atlas where each tile has ended up.")
+		fmt.fprintfln(f, "// Index using %v[x][y].", t.name)
+		fmt.fprintfln(f, "%v := [%v][%v]Rect {{", t.name, w, h)
+
+		slice.sort_by(t.packed_rects[:], proc(i, j: Atlas_Tile_Rect) -> bool {
+			if i.coord.x == j.coord.x {
+				return i.coord.y < j.coord.y
+			}
+
+			return i.coord.x < j.coord.x
+		})
+
+		prev_column := 0
+		for p, idx in t.packed_rects {
+			if idx == 0 {
+				fmt.fprint(f, "\t0 = {\n")
+			}
+
+			if p.coord.x != prev_column {
+				fmt.fprint(f, "\t},\n")
+				fmt.fprintf(f, "\t%v = {{\n", p.coord.x)
+			}
+
+			prev_column = p.coord.x
+
+			fmt.fprintf(
+				f,
+				"\t\t %v = {{%v, %v, %v, %v}},\n",
+				p.coord.y,
+				p.rect.x,
+				p.rect.y,
+				p.rect.width,
+				p.rect.height,
+			)
+
+			if idx == len(t.packed_rects) - 1 {
+				fmt.fprint(f, "\t},\n")
+			}
 		}
+
+		fmt.fprintln(f, "}\n")
 	}
-	fmt.fprintln(f, "}")
-	fmt.fprintln(f, "")
-
-	fmt.fprintln(f, "atlas_tiles := #partial [Tile_Id]Rect {")
-
-	for at in atlas_tiles {
-		fmt.fprintf(
-			f,
-			"\t.T0Y%vX%v = {{%v, %v, %v, %v}},\n",
-			at.coord.y,
-			at.coord.x,
-			at.rect.x,
-			at.rect.y,
-			at.rect.width,
-			at.rect.height,
-		)
-	}
-
-	fmt.fprintln(f, "}\n")
 
 
 	fmt.fprintln(f, "Atlas_Glyph :: struct {")
