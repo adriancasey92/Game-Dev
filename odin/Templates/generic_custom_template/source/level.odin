@@ -5,7 +5,7 @@ import "base:runtime"
 import "core:encoding/json"
 import "core:fmt"
 import "core:math"
-import "core:os"
+import os "core:os/old"
 import rl "vendor:raylib"
 
 // Binary file format constants
@@ -327,8 +327,8 @@ load_collision_chunk_binary :: proc(coord: ChunkCoord) -> Collision_Chunk {
 	filepath := get_collision_chunk_path(coord)
 	defer delete(filepath)
 
-	data, read_ok := os.read_entire_file(filepath)
-	if !read_ok {
+	data, err := os.read_entire_file(filepath)
+	if !err {
 		fmt.printf("Could not read collision chunk file: %s\n", filepath)
 		return generate_default_collision_chunk(coord)
 	}

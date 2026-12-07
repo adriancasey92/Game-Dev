@@ -35,18 +35,19 @@ dir_path_to_file_infos :: proc(path: string) -> []os.File_Info {
 	defer os.close(d)
 
 	{
-		file_info, ferr := os.fstat(d)
-		defer os.file_info_delete(file_info)
+		file_info, ferr := os.fstat(d, context.temp_allocator)
+		defer os.file_info_delete(file_info, context.temp_allocator)
 
 		if ferr != nil {
 			log.panic("stat failed")
 		}
-		if !file_info.is_dir {
+		// Check the provided path is a directory
+		if !os.is_dir(path) {
 			log.panic("not a directory")
 		}
 	}
 
-	file_infos, _ := os.read_dir(d, -1)
+	file_infos, _ := os.read_dir(d, -1, context.temp_allocator)
 	return file_infos
 }
 

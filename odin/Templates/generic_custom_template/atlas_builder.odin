@@ -220,9 +220,9 @@ asset_name :: proc(path: string) -> string {
 }
 
 load_png_tileset :: proc(filename: string, t: ^Tileset) {
-	data, data_ok := os.read_entire_file(filename)
+	data, data_ok := os.read_entire_file_from_path(filename, context.allocator)
 
-	if !data_ok {
+	if data_ok != nil {
 		log.error("Failed loading tileset", filename)
 		return
 	}
@@ -254,9 +254,9 @@ load_png_tileset :: proc(filename: string, t: ^Tileset) {
 
 // Loads a tileset. Currently only supports .ase tilesets
 load_tileset :: proc(filename: string, t: ^Tileset) {
-	data, data_ok := os.read_entire_file(filename)
+	data, data_ok := os.read_entire_file_from_path(filename, context.allocator)
 
-	if !data_ok {
+	if data_ok != nil {
 		log.error("Failed loading tileset", filename)
 		return
 	}
@@ -321,9 +321,10 @@ load_ase_texture_data :: proc(
 	textures: ^[dynamic]Texture_Data,
 	animations: ^[dynamic]Animation,
 ) {
-	data, data_ok := os.read_entire_file(filename)
+	data, data_ok := os.read_entire_file_from_path(filename, context.allocator)
 
-	if !data_ok {
+	if data_ok != nil {
+		log.error("Failed loading ASE texture data", filename)
 		return
 	}
 
@@ -515,10 +516,10 @@ load_ase_texture_data :: proc(
 }
 
 load_png_texture_data :: proc(filename: string, textures: ^[dynamic]Texture_Data) {
-	data, data_ok := os.read_entire_file(filename)
+	data, data_ok := os.read_entire_file_from_path(filename, context.allocator)
 
-	if !data_ok {
-		log.error("Failed loading tileset", filename)
+	if data_ok != nil {
+		log.error("Failed loading PNG texture data", filename)
 		return
 	}
 
@@ -569,18 +570,18 @@ main :: proc() {
 		defer os.close(d)
 
 		{
-			file_info, ferr := os.fstat(d)
-			defer os.file_info_delete(file_info)
+			file_info, ferr := os.fstat(d, context.allocator)
+			defer os.file_info_delete(file_info, context.allocator)
 
 			if ferr != nil {
 				log.panic("stat failed")
 			}
-			if !file_info.is_dir {
+			if file_info.type != .Directory {
 				log.panic("not a directory")
 			}
 		}
 
-		file_infos, _ := os.read_dir(d, -1)
+		file_infos, _ := os.read_dir(d, -1, context.allocator)
 		return file_infos
 	}
 
@@ -654,7 +655,8 @@ main :: proc() {
 		return PackRectType(i >> 29)
 	}
 
-	if font_data, ok := os.read_entire_file(FONT_FILENAME); ok {
+	if font_data, ok := os.read_entire_file_from_path(FONT_FILENAME, context.allocator);
+	   ok == nil {
 		fi: stbtt.fontinfo
 		if stbtt.InitFont(&fi, raw_data(font_data), 0) {
 			scale_factor := stbtt.ScaleForPixelHeight(&fi, FONT_SIZE)
@@ -925,7 +927,13 @@ main :: proc() {
 		if dir != "" {
 			os.make_directory(dir)
 		}
-		os.write_entire_file(ATLAS_PNG_OUTPUT_PATH, slice.bytes_from_ptr(data, int(size)))
+		err := os.write_entire_file_from_bytes(
+			ATLAS_PNG_OUTPUT_PATH,
+			slice.bytes_from_ptr(data, int(size)),
+		)
+		if err != nil {
+			log.error("Failed to write atlas PNG", err)
+		}
 	}
 
 	stbim.write_png_to_func(

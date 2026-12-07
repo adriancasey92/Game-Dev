@@ -6,6 +6,7 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:log"
 import "core:os"
+import "core:os/old"
 import "core:path/filepath"
 import "core:strconv"
 import "core:strings"
@@ -340,13 +341,13 @@ convert_directory :: proc(config: Config) {
 	// Create output directory
 	if !os.exists(config.output_path) {
 		fmt.printf("Creating dir: %s\n", config.output_path)
-		err := os.make_directory(config.output_path, 0)
+		err := os.make_directory(config.output_path)
 		if err != nil {
 			fmt.printf("Err: %s\n", err)
 			return
 		}
 	}
-	
+
 	// Find all chunk files
 	files := find_chunk_files(config.input_path, config.recursive)
 	defer delete(files)
@@ -357,9 +358,7 @@ convert_directory :: proc(config: Config) {
 		fmt.printf("No chunk files found in %s\n", config.input_path)
 		generate_default_level(config.output_path)
 		return
-	}
-	else
-	{
+	} else {
 		for file in files {
 			fmt.printf("File info: %s\n", file.name)
 			fmt.printf("File chunk type: %s\n", file.chunk_type)
@@ -384,7 +383,7 @@ convert_directory :: proc(config: Config) {
 			//if we have a json file, do binary conversion
 			if is_json {
 				type = "/binary"
-				folder_path := filepath.join({config.output_path, type})
+				folder_path, err := filepath.join({config.output_path, type})
 				if !os.exists(folder_path) {
 					err := os.make_directory(folder_path)
 					if err != nil {
@@ -394,7 +393,7 @@ convert_directory :: proc(config: Config) {
 				output_name, _ = strings.replace(output_name, ".json", ".dat", 1)
 			} else {
 				type = "/json"
-				folder_path := filepath.join({config.output_path, type})
+				folder_path, err := filepath.join({config.output_path, type})
 				if !os.exists(folder_path) {
 					err := os.make_directory(folder_path)
 					if err != nil {
@@ -407,17 +406,19 @@ convert_directory :: proc(config: Config) {
 			output_dir: string
 			// Check to see what type of file we are converting
 			if file_info.chunk_type == "collision" {
-				output_dir = filepath.join({config.output_path, type, "/collision"})
+				output_dir, err := filepath.join({config.output_path, type, "/collision"})
 				fmt.printf("Output dir: %s\n", output_dir)
 				//If directory doesn't exist, create it. 
 				if !os.exists(output_dir) {
 					fmt.printf("Creating dir: %s\n", output_dir)
-					err := os.make_directory(output_dir, 0)
+					err := os.make_directory(output_dir)
 					if err != nil {
 						fmt.printf("Err: %s\n", err)
 					}
 				}
-				output_path = filepath.join({config.output_path, type, "/collision/", output_name})
+				output_path, err = filepath.join(
+					{config.output_path, type, "/collision/", output_name},
+				)
 				exists := os.exists(output_path)
 				//only try to convert if file doesn't exist
 				if !exists {
@@ -430,13 +431,15 @@ convert_directory :: proc(config: Config) {
 					}
 				} else {skipped += 1}
 			} else if file_info.chunk_type == "visual" {
-				output_dir = filepath.join({config.output_path, type, "/visual"})
+				output_dir, err := filepath.join({config.output_path, type, "/visual"})
 				fmt.printf("Output dir: %s\n", output_dir)
 				if !os.exists(output_dir) {
 					fmt.printf("Creating dir: %s\n", output_dir)
-					os.make_directory(output_dir, 0)
+					os.make_directory(output_dir)
 				}
-				output_path = filepath.join({config.output_path, type, "/visual/", output_name})
+				output_path, err = filepath.join(
+					{config.output_path, type, "/visual/", output_name},
+				)
 				exists := os.exists(output_path)
 				if !exists {
 					if convert_visual_chunk(file_info.path, output_path, direction) {
@@ -520,15 +523,15 @@ find_chunks_in_dir :: proc(dir_path: string, files: ^[dynamic]FileInfo, recursiv
 		return
 	}
 	defer os.close(handle)
-	file_infos, read_err := os.read_dir(handle, -1)
+	file_infos, read_err := os.read_dir(handle, -1, context.allocator)
 	if read_err != os.ERROR_NONE {
 		return
 	}
 	defer delete(file_infos)
 	for info in file_infos {
-		full_path := filepath.join({dir_path, info.name})
+		full_path, err := filepath.join({dir_path, info.name})
 
-		if info.is_dir && recursive {
+		if info.type == .Directory && recursive {
 			find_chunks_in_dir(full_path, files, recursive)
 		}
 		// Check if it's a chunk file
@@ -553,8 +556,8 @@ find_chunks_in_dir :: proc(dir_path: string, files: ^[dynamic]FileInfo, recursiv
 load_collision_chunk_binary :: proc(filepath: string) -> (Collision_Chunk, bool) {
 	chunk := Collision_Chunk{}
 	// Try to read binary file
-	data, read_ok := os.read_entire_file(filepath)
-	if !read_ok {
+	data, read_ok := os.read_entire_file(filepath, context.allocator)
+	if read_ok != nil {
 		fmt.printf("Could not read collision chunk file: %s\n", filepath)
 		return chunk, false
 		//return generate_default_collision_chunk(coord)
@@ -580,8 +583,8 @@ load_collision_chunk_binary :: proc(filepath: string) -> (Collision_Chunk, bool)
 
 load_collision_chunk_json :: proc(filepath: string) -> (Collision_Chunk, bool) {
 	chunk := Collision_Chunk{}
-	data, read_ok := os.read_entire_file(filepath)
-	if !read_ok {
+	data, read_ok := os.read_entire_file(filepath, context.allocator)
+	if read_ok != nil {
 		fmt.printf("Could not read collision chunk JSON: %s\n", filepath)
 		return chunk, false
 	}
@@ -635,7 +638,7 @@ save_collision_chunk_json :: proc(filepath: string, chunk: Collision_Chunk) -> b
 
 	// Write to file
 	write_ok := os.write_entire_file(filepath, json_data)
-	if !write_ok {
+	if write_ok != nil {
 		fmt.printf("Failed to save collision chunk JSON: %s\n", filepath)
 		return false
 	}
@@ -667,7 +670,7 @@ save_collision_chunk_binary :: proc(filepath: string, chunk: Collision_Chunk) ->
 
 	// Write to file
 	write_ok := os.write_entire_file(filepath, data)
-	if !write_ok {
+	if write_ok != nil {
 		fmt.printf("Failed to save collision chunk: %v\n", filepath)
 		return false
 	}
@@ -688,8 +691,8 @@ load_visual_chunk_json :: proc(filepath: string) -> (Visual_Chunk, bool) {
 		is_dirty    = false,
 	}
 
-	data, read_ok := os.read_entire_file(filepath)
-	if !read_ok {
+	data, read_ok := os.read_entire_file(filepath, context.allocator)
+	if read_ok != nil {
 		fmt.printf("Could not read visual chunk JSON: %s\n", filepath)
 		return chunk, false
 	}
@@ -775,8 +778,8 @@ load_visual_chunk_binary :: proc(filepath: string) -> (Visual_Chunk, bool) {
 		is_dirty    = false,
 	}
 
-	data, read_ok := os.read_entire_file(filepath)
-	if !read_ok {
+	data, read_ok := os.read_entire_file(filepath, context.allocator)
+	if read_ok != nil {
 		fmt.printf("Could not read visual chunk file: %s\n", filepath)
 		//return generate_default_visual_chunk(coord)
 	}
@@ -887,7 +890,7 @@ save_visual_chunk_json :: proc(filepath: string, chunk: Visual_Chunk) -> bool {
 
 	// Write to file
 	write_ok := os.write_entire_file(filepath, json_data)
-	if !write_ok {
+	if write_ok != nil {
 		fmt.printf("Failed to save visual chunk JSON: %s\n", filepath)
 	} else {
 		fmt.printf("Saved visual chunk (%d, %d) to JSON\n", chunk.coord_x, chunk.coord_y)
@@ -939,7 +942,7 @@ save_visual_chunk_binary :: proc(filepath: string, chunk: Visual_Chunk) -> bool 
 
 	// Write to file
 	write_ok := os.write_entire_file(filepath, data)
-	if !write_ok {
+	if write_ok != nil {
 		fmt.printf("Failed to save visual chunk: %s\n", filepath)
 	} else {
 		fmt.printf("Saved visual chunk (%d, %d) to binary file\n", chunk.coord_x, chunk.coord_y)
@@ -948,8 +951,7 @@ save_visual_chunk_binary :: proc(filepath: string, chunk: Visual_Chunk) -> bool 
 }
 
 //Generates a default level with empty chunks as JSON
-generate_default_level::proc(output_path: string)
-{
+generate_default_level :: proc(output_path: string) {
 	/*num_chunks := DEFAULT_GENERATED_NUM_CHUNKS
 	c_coord:= ChunkCoord{}
 	for x:=0; x<num_chunks; x+=1
@@ -975,7 +977,7 @@ generate_default_collision_chunk :: proc(c: ChunkCoord) -> Collision_Chunk {
 		for x in 0 ..< CHUNK_SIZE {
 			if y == CHUNK_SIZE - 1 { 	// Bottom row is solid
 				chunk.tiles[y][x] = .SOLID
-			}else {
+			} else {
 				chunk.tiles[y][x] = .EMPTY
 			}
 		}
@@ -984,7 +986,7 @@ generate_default_collision_chunk :: proc(c: ChunkCoord) -> Collision_Chunk {
 }
 
 //fallback function to generate default visual
-generate_default_visual_chunks:: proc(num_chunks: int){
+generate_default_visual_chunks :: proc(num_chunks: int) {
 	/*fmt.printf("Generating %d default collision chunks...\n", num_chunks)
 	for y:=0;y<num_chunks;y+=1{
 			chunk := Collision_Chunk {
@@ -1002,5 +1004,3 @@ generate_default_visual_chunks:: proc(num_chunks: int){
 	}*/
 	fmt.printf("Generating %d default visual chunks...\n", num_chunks)
 }
-
-

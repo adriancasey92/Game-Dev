@@ -160,9 +160,9 @@ void main()
 
 
 	// Write files
-	os.write_entire_file("shaders/default.vs", transmute([]u8)vs_content)
+	/*os.write_entire_file("shaders/default.vs", transmute([]u8)vs_content)
 	os.write_entire_file("shaders/rainbow.fs", transmute([]u8)rainbow_fs)
 	os.write_entire_file("shaders/hue_shift.fs", transmute([]u8)hue_shift_fs)
 	os.write_entire_file("shaders/pulse.fs", transmute([]u8)pulse_fs)
-	fmt.println("Shader files created in 'shaders/' directory")
+	fmt.println("Shader files created in 'shaders/' directory")*/
 }

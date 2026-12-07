@@ -13,9 +13,16 @@ _read_entire_file :: proc(
 	data: []byte,
 	success: bool,
 ) {
-	return os.read_entire_file(name, allocator, loc)
+	info, err := os.read_entire_file(name, allocator, loc)
+	return info, err == nil
 }
 
 _write_entire_file :: proc(name: string, data: []byte, truncate := true) -> (success: bool) {
-	return os.write_entire_file(name, data, truncate)
+	err := os.write_entire_file_from_bytes(
+		name,
+		data,
+		os.Permissions_Read_All + {.Write_User},
+		truncate,
+	)
+	return err == nil
 }
