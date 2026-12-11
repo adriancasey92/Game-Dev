@@ -11,11 +11,11 @@ import "core:strings"
 import rl "vendor:raylib"
 
 //TODO
-// - Add sounds 
-// 		* background music? 
+// - Add sounds
+// 		* background music?
 //		* guess sound - could be based on how close they were to a mine?
 // 	    * flag noise
-//      * explosion for mine 
+//      * explosion for mine
 // 	    * game over + win music
 
 
@@ -99,7 +99,7 @@ randrange :: proc(max: i32) -> i32 {
 	return rl.GetRandomValue(0, max - 1)
 }
 
-// returns the index of our grid[dynamic] array 
+// returns the index of our grid[dynamic] array
 // by adding the x and y and multiplying by columns
 index :: proc(x, y: i32) -> i32 {
 	if x < 0 || y < 0 || x > grid_cols - 1 || y > grid_rows - 1 {
@@ -113,8 +113,8 @@ pos_to_screen_coord :: proc(pos: f32) -> i32 {
 	return i32(pos * cell_size)
 }
 
-// gives the position of a mouse click relative to the offset for our grid 
-// when drawn centered. 
+// gives the position of a mouse click relative to the offset for our grid
+// when drawn centered.
 screen_to_pos_coord :: proc(pos: f32) -> i32 {
 	return i32(pos / cell_size)
 }
@@ -140,8 +140,7 @@ init_program :: proc() {
 	time_elapsed = 0
 
 	//easy updating of grid size and num_mines using gameDifficulty enum
-	switch (gameDifficulty) 
-	{
+	switch (gameDifficulty) {
 	case .Beginner:
 		grid_cols = 9
 		grid_rows = 9
@@ -225,7 +224,7 @@ add_neighbours :: proc(cell: ^Cell) {
 
 
 // adds the num_mines value based on how many mines are touching the cell
-// assumes that cell is a mine (this should be the only case that this 
+// assumes that cell is a mine (this should be the only case that this
 // function is called)
 update_mine_neighbours :: proc(cell: ^Cell) {
 	for i := 0; i < len(cell.neighbours); i += 1 {
@@ -236,7 +235,7 @@ update_mine_neighbours :: proc(cell: ^Cell) {
 }
 
 // Searches neighbouring cells and reveals them if they are equal to or above 0
-// recursively calls on_click_search on any cell that is equal to zero 
+// recursively calls on_click_search on any cell that is equal to zero
 // this allows the search to grow to a perimeter of cells that are above zero
 on_click_search :: proc(cell: ^Cell) {
 	cell_val := cell.num_mines_touching
@@ -276,8 +275,8 @@ load_music_library :: proc(library: ^[dynamic]MusicFile, path: string) {
 	f_info: []os.File_Info
 
 
-	f_info, err = os.read_dir(dir_handle, -1)
-	defer os.file_info_slice_delete(f_info)
+	f_info, err = os.read_dir(dir_handle, -1, context.temp_allocator)
+	defer os.file_info_slice_delete(f_info, context.temp_allocator)
 	if err != os.ERROR_NONE {
 		fmt.printf("Error reading music directory: %s\n", err)
 		return
@@ -291,7 +290,11 @@ load_music_library :: proc(library: ^[dynamic]MusicFile, path: string) {
 		if strings.ends_with(name, ".mp3") ||
 		   strings.ends_with(name, ".wav") ||
 		   strings.ends_with(name, ".ogg") {
-			full_path := filepath.join({path, name})
+			full_path, err := filepath.join({path, name})
+			if err != nil {
+				fmt.printf("Error joining filepath: %s\n", err)
+				continue
+			}
 			music := rl.LoadMusicStream(rl.TextFormat("%v", full_path))
 			music_file := MusicFile {
 				filepath  = full_path,
@@ -314,8 +317,8 @@ load_effects_library :: proc(library: ^[dynamic]rl.Sound, path: string) {
 	}
 	f_info: []os.File_Info
 
-	defer os.file_info_slice_delete(f_info)
-	f_info, err = os.read_dir(dir_handle, -1)
+	defer os.file_info_slice_delete(f_info, context.temp_allocator)
+	f_info, err = os.read_dir(dir_handle, -1, context.temp_allocator)
 
 	if err != os.ERROR_NONE {
 		fmt.printf("Error reading effects directory: %s\n", err)
@@ -325,7 +328,7 @@ load_effects_library :: proc(library: ^[dynamic]rl.Sound, path: string) {
 
 	for f in f_info {
 		_, name := filepath.split(f.fullpath)
-		if f.is_dir {
+		if f.type == os.File_Type.Directory {
 			fmt.printfln("  <DIR> %s\n", name)
 			continue
 		} else {
@@ -335,7 +338,11 @@ load_effects_library :: proc(library: ^[dynamic]rl.Sound, path: string) {
 		if strings.ends_with(name, ".mp3") ||
 		   strings.ends_with(name, ".wav") ||
 		   strings.ends_with(name, ".ogg") {
-			full_path := filepath.join({path, name})
+			full_path, err := filepath.join({path, name})
+			if err != nil {
+				fmt.printf("Error joining filepath: %s\n", err)
+				continue
+			}
 			effect := rl.LoadSound(rl.TextFormat("%v", full_path))
 			rl.SetSoundVolume(effect, 0.1)
 			fmt.printfln("Loaded music file: %v", full_path)
@@ -460,16 +467,16 @@ handle_input_title :: proc() {
 	if rl.IsKeyPressed(.ONE) {gameDifficulty = .Beginner}
 	if rl.IsKeyPressed(.TWO) {gameDifficulty = .Intermediate}
 	if rl.IsKeyPressed(.THREE) {gameDifficulty = .Expert}
-	if rl.IsKeyPressed(.ENTER) {currentState = .GAMEPLAY;reset_game()}
+	if rl.IsKeyPressed(.ENTER) {currentState = .GAMEPLAY; reset_game()}
 }
 
 //Handles gameplay input
 handle_input_gameplay :: proc() {
 	if rl.IsKeyPressed(.ESCAPE) {currentState = .TITLE}
 	if rl.IsKeyPressed(.R) {reset_game()}
-	if rl.IsKeyPressed(.ONE) {gameDifficulty = .Beginner;reset_game()}
-	if rl.IsKeyPressed(.TWO) {gameDifficulty = .Intermediate;reset_game()}
-	if rl.IsKeyPressed(.THREE) {gameDifficulty = .Expert;reset_game()}
+	if rl.IsKeyPressed(.ONE) {gameDifficulty = .Beginner; reset_game()}
+	if rl.IsKeyPressed(.TWO) {gameDifficulty = .Intermediate; reset_game()}
+	if rl.IsKeyPressed(.THREE) {gameDifficulty = .Expert; reset_game()}
 	if rl.IsMouseButtonPressed(.LEFT) {
 		mpos := rl.GetMousePosition()
 		cell_index := index(
@@ -716,7 +723,7 @@ draw_game :: proc() {
 		} else {
 			//if a cell has been left clicked, it has been checked
 			if cell.checked {
-				//if a cell isn't a mine, draw the number of mines touching the cell. 
+				//if a cell isn't a mine, draw the number of mines touching the cell.
 				if !cell.is_mine {
 					if !cell.player_flag {
 						rl.DrawText(
