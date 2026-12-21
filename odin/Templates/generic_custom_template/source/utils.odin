@@ -83,7 +83,7 @@ get_width_of_longest_string_in_entity_debug_info :: proc(
 	spacing: f32,
 ) -> f32 {
 
-	ent := hm.get(g.entities, entity)
+	ent := hm.dynamic_get(&g.entities, entity)
 	width := f32(0)
 	for i := 0; i < len(cstr); i += 1 {
 		text_size_vec := rl.MeasureTextEx(

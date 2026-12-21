@@ -191,6 +191,7 @@ init :: proc() {
 	//Allocate memory for game memory struct
 	g = new(Game_Memory)
 
+	hm.dynamic_init(&g.entities, context.allocator)
 	// Shader stuff - TODO
 	//init_shaders()
 
@@ -214,7 +215,6 @@ init :: proc() {
 		//game_shader = Game_Shader{},
 	}
 
-	hm.dynamic_init(&g.entities, context.temp_allocator)
 	rl.SetShapesTexture(atlas, SHAPES_TEXTURE_RECT)
 
 	//This clears the handlemap and creates the player handle.
@@ -552,12 +552,13 @@ draw_play :: proc(fade: f32) {
 
 	//if DEBUG_DRAW {draw_player_debug()}
 	if DEBUG_DRAW {
-		for &item, _ in g.entities.items {
-			if hm.skip(item) {
+		it := hm.iterator_make(&g.entities)
+		for item, h in hm.iterate(&it) {
+			if item.kind == .player {
 				// If you want to skip drawing this entity, you can continue here
 				continue
 			}
-			if within_camera_bounds(item.handle) {
+			if within_camera_bounds(h) {
 				if item.kind == .player {
 					debug_player_draw()
 				} else {
@@ -651,7 +652,7 @@ shutdown :: proc() {
 	}
 	delete(g.level.active_chunks)
 
-	hm.delete(&g.entities)
+	hm.dynamic_destroy(&g.entities)
 	mem.free(g.font.recs)
 	mem.free(g.font.glyphs)
 	free(g)

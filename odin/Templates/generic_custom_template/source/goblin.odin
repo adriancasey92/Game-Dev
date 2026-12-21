@@ -8,12 +8,12 @@ import rl "vendor:raylib"
 
 update_goblin :: proc(entity_handle: Entity_Handle, dt: f32) {
 	player := get_player()
-	if !hm.valid(g.entities, entity_handle) {
+	if !hm.is_valid(&g.entities, entity_handle) {
 		fmt.printf("Entity handle %v is not valid, cannot update it\n", entity_handle)
 		return
 	}
 
-	goblin := hm.get(g.entities, entity_handle)
+	goblin := hm.dynamic_get(&g.entities, entity_handle)
 	if goblin == nil {
 		fmt.printf("Entity with handle %v not found\n", entity_handle)
 		return

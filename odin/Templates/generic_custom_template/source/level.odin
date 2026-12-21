@@ -553,7 +553,7 @@ save_visual_chunk_to_json :: proc(coord: ChunkCoord, chunk: Visual_Chunk) {
 
 	// Convert entities
 	for entity, i in chunk.entities {
-		e := hm.get(g.entities, entity)
+		e := hm.dynamic_get(&g.entities, entity)
 		json_chunk.entities[i] = JSON_Entity {
 			chunk_pos = e.pos,
 			kind      = e.kind,
@@ -721,7 +721,7 @@ save_visual_chunk_to_disk :: proc(coord: ChunkCoord, chunk: Visual_Chunk) {
 	// Write entities
 	(cast(^i32)&data[offset])^ = i32(len(chunk.entities)); offset += 4
 	for handle in chunk.entities {
-		e := hm.get(g.entities, handle)
+		e := hm.dynamic_get(&g.entities, handle)
 		(cast(^f32)&data[offset])^ = e.pos.x; offset += 4
 		(cast(^f32)&data[offset])^ = e.pos.y; offset += 4
 		(cast(^f32)&data[offset])^ = e.vel.x; offset += 4

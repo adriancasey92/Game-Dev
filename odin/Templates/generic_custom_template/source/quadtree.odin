@@ -61,8 +61,8 @@ init_quadtree :: proc(tree: ^Quadtree, QUAD_SIZE, NUM_QUADS: i32) {
 
 build_quadtree :: proc() {
 	reset_quadtree()
-	my_iter := hm.make_iter(&g.entities)
-	for item, handle in hm.iter(&my_iter) {
+	my_iter := hm.iterator_make(&g.entities)
+	for item, handle in hm.iterate(&my_iter) {
 		insert_entity(&quadtree, 0, handle, item.ent_rect)
 	}
 }

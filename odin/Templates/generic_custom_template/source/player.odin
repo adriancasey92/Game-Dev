@@ -33,14 +33,14 @@ create_player_entity :: proc(pos: Vec2) -> Entity_Handle {
 
 //returns a pointer to the player entity
 get_player :: proc() -> ^Entity {
-	return hm.get(g.entities, g.player_handle)
+	return hm.dynamic_get(&g.entities, g.player_handle)
 }
 
 //Resets the player to default values at position pos
 resetPlayer :: proc(pos: Vec2) {
 	//check that our handle exists, remove it from the handle_map if it does
 	//otherwise recreate the player handle.
-	if p := hm.get(g.entities, g.player_handle); p != nil {
+	if p := hm.dynamic_get(&g.entities, g.player_handle); p != nil {
 		hm.remove(&g.entities, g.player_handle)
 	}
 	create_player_entity(pos)
