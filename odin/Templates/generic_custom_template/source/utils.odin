@@ -3,7 +3,7 @@
 package game
 
 //import "base:runtime"
-import hm "../handle_map"
+import hm "core:container/handle_map"
 import "core:log"
 import "core:math/rand"
 import "core:os"

@@ -1,5 +1,5 @@
 package game
-import hm "../handle_map"
+import hm "core:container/handle_map"
 import "core:fmt"
 import rl "vendor:raylib"
 
@@ -27,7 +27,7 @@ quadtree: Quadtree
 
 //To use quadtree propery you will require the struct below to be declared in one of your files
 //You will also require the handle_map package from Karl Zylinski for tracking entities,
-//alternatively you can change Entity_Handle to another id-system if preferred. 
+//alternatively you can change Entity_Handle to another id-system if preferred.
 /*EntityRect :: struct {
 	min, max: Vec2,
 	pos:      Vec2,
@@ -88,8 +88,7 @@ compute_child_bounds :: proc(parent_bounds: EntityRect, index: i32) -> EntityRec
 	h := (parent_bounds.max.y - parent_bounds.min.y) / 2
 	mid := Vec2{parent_bounds.min.x + w, parent_bounds.min.y + h}
 
-	switch (index) 
-	{
+	switch (index) {
 	case 0:
 		return EntityRect{min = parent_bounds.min, max = mid}
 	case 1:
@@ -251,7 +250,7 @@ draw_quad_tree_node :: proc(quadTreeNode: QuadtreeNode) {
 	)
 }
 
-//Draw the quadtree nodes boundary 
+//Draw the quadtree nodes boundary
 draw_quad_tree :: proc(quadtree: ^Quadtree) {
 	//fmt.printf("Drawing quadtree!\n")
 	for i := 0; i < int(quadtree.node_count); i += 1 {

@@ -1,5 +1,5 @@
 package game
-import hm "../handle_map"
+import hm "core:container/handle_map"
 import "core:fmt"
 import "core:math/linalg"
 import "core:math/rand"
@@ -67,7 +67,7 @@ update_goblin :: proc(entity_handle: Entity_Handle, dt: f32) {
 	}
 
 
-	//update the y velocity 
+	//update the y velocity
 	goblin.pos += (goblin.vel * dt)
 
 	//create_trail_effect(&g.particle_system, goblin.pos, goblin.vel)
@@ -152,7 +152,7 @@ update_goblin :: proc(entity_handle: Entity_Handle, dt: f32) {
 		}
 	}*/
 
-	//checking if we have collided with feet collider - if we aren't moving we are idle. 
+	//checking if we have collided with feet collider - if we aren't moving we are idle.
 	/*for platform in level.platforms {
 		if platform.exists {
 			//feet collider

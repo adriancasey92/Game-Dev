@@ -1,5 +1,5 @@
 package game
-import hm "../handle_map"
+import hm "core:container/handle_map"
 import "core:fmt"
 import "core:math/linalg"
 import rl "vendor:raylib"
@@ -39,19 +39,18 @@ get_player :: proc() -> ^Entity {
 //Resets the player to default values at position pos
 resetPlayer :: proc(pos: Vec2) {
 	//check that our handle exists, remove it from the handle_map if it does
-	//otherwise recreate the player handle. 
+	//otherwise recreate the player handle.
 	if p := hm.get(g.entities, g.player_handle); p != nil {
 		hm.remove(&g.entities, g.player_handle)
 	}
 	create_player_entity(pos)
 }
 
-//returns center pos of player. 
+//returns center pos of player.
 player_center :: proc() -> Vec2 {
 	p := get_player()
 	dest := p.pos
-	switch (p.orientation) 
-	{
+	switch (p.orientation) {
 	case .norm:
 		dest.y -= p.rect.height / 2
 	case .rot_left:
@@ -134,8 +133,7 @@ update_player :: proc(dt: f32) {
 
 	//Movement - depends on orientation
 	if rl.IsKeyDown(.LEFT) || rl.IsKeyDown(.A) {
-		switch (p.orientation) 
-		{
+		switch (p.orientation) {
 		case .norm:
 			if p.last_orientation == .rot_left {
 				p.input.x += 1
@@ -180,15 +178,14 @@ update_player :: proc(dt: f32) {
 		p.last_movement = .idle
 	}
 	//fixes issue where player cannot move left after moving around a platform
-	//from the left side to upside down. 
+	//from the left side to upside down.
 	if rl.IsKeyReleased(.LEFT) || rl.IsKeyReleased(.A) {
 		p.last_orientation = p.orientation
 	}
 
 	//right
 	if rl.IsKeyDown(.RIGHT) || rl.IsKeyDown(.D) {
-		switch (p.orientation) 
-		{
+		switch (p.orientation) {
 		case .norm:
 			if p.last_orientation == .rot_right {
 				p.input.x -= 1
@@ -236,8 +233,7 @@ update_player :: proc(dt: f32) {
 
 	//down
 	if rl.IsKeyDown(.S) || rl.IsKeyDown(.DOWN) {
-		#partial switch (p.orientation) 
-		{
+		#partial switch (p.orientation) {
 		case .norm:
 			p.input.y += 1
 		}
@@ -246,8 +242,7 @@ update_player :: proc(dt: f32) {
 	//Jumping
 	//We have a switch to determine the orientation so we can calculate the jump angle properly
 	if rl.IsKeyDown(.SPACE) || rl.IsKeyDown(.W) {
-		switch p.orientation 
-		{
+		switch p.orientation {
 		case .norm:
 			if p.is_on_ground {
 				p.input.y = -1
@@ -405,7 +400,7 @@ update_player :: proc(dt: f32) {
 		}
 	}
 
-	//checking if we have collided with feet collider - if we aren't moving we are idle. 
+	//checking if we have collided with feet collider - if we aren't moving we are idle.
 	/*for platform in level.platforms {
 		if platform.exists {
 			//feet collider
@@ -628,8 +623,7 @@ update_player_colliders :: proc() {
 	}
 	r := animation_atlas_texture(p.anim).rect
 	p_width, p_height: f32
-	switch (p.orientation) 
-	{
+	switch (p.orientation) {
 	case .norm:
 		p_width = r.width
 		p_height = r.height
@@ -657,8 +651,7 @@ update_player_colliders :: proc() {
 //Rotates the player and it's colliders based on the rotation direction and facing
 rotate_player :: proc() {
 	p := get_player()
-	#partial switch (p.orientation) 
-	{
+	#partial switch (p.orientation) {
 	case .rot_left:
 		p.jumping_direction = .left
 		if p.dir == .left {
@@ -668,7 +661,7 @@ rotate_player :: proc() {
 			p.head_collider = {p.rect.x, p.rect.y + (p.rect.height * .5), 1, 4}
 			p.face_collider = {p.pos.x - (p.rect.width * .75), p.pos.y + (p.rect.height / 2), 4, 1}
 		} else if p.dir == .right {
-			//Right = facing up 
+			//Right = facing up
 			p.corner_collider = {p.pos.x, p.pos.y + 3, 1, 1}
 			p.feet_collider = {p.rect.x + p.rect.width - 1, p.rect.y + p.rect.height / 2, 1, 6}
 			p.head_collider = {p.rect.x, p.rect.y + (p.rect.height * .5), 1, 4}
@@ -679,7 +672,7 @@ rotate_player :: proc() {
 	case .rot_right:
 		p.jumping_direction = .right
 		if p.dir == .right {
-			//Right = facing down 
+			//Right = facing down
 			p.corner_collider = {p.pos.x, p.pos.y - 3, 1, 1}
 			//p.corner_collider = {p.pos.x + 4, p.pos.y - 2, 4, 4}
 			p.feet_collider = {p.pos.x, p.pos.y - p.rect.height / 2, 1, 6}
@@ -691,7 +684,7 @@ rotate_player :: proc() {
 	case .upside_down:
 		p.jumping_direction = .down
 		if p.dir == .left {
-			//Right = facing down 
+			//Right = facing down
 			p.corner_collider = {p.pos.x - 3, p.pos.y, 1, 1}
 			//p.corner_collider = {p.pos.x + 4, p.pos.y - 2, 4, 4}
 			p.feet_collider = {p.pos.x - p.rect.width / 2, p.pos.y, 6, 1}

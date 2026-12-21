@@ -1,7 +1,7 @@
 package game
 
-import hm "../handle_map"
 import "base:runtime"
+import hm "core:container/handle_map"
 import "core:encoding/json"
 import "core:fmt"
 import "core:math"

@@ -1,6 +1,6 @@
 package game
 
-import hm "../handle_map"
+import hm "core:container/handle_map"
 import "core:fmt"
 import "core:math/linalg"
 import "core:math/rand"

@@ -28,7 +28,7 @@ created.
 package game
 
 // Imports
-import hm "../handle_map"
+import hm "core:container/handle_map"
 import "core:fmt"
 import rand "core:math/rand"
 import "core:mem"
@@ -82,10 +82,10 @@ Game_State :: enum {
 	mainMenu,
 }
 
-// Edit screen struct for level editor. 
+// Edit screen struct for level editor.
 // This is used to store the state of the editor when we are in it.
-// TODO - 
-// 
+// TODO -
+//
 Edit_Screen :: struct {
 	//menu:          Menu,
 	selection_idx: i32,
@@ -100,7 +100,7 @@ Edit_Platforms :: struct {
 	mouseOver: bool,
 }
 
-// Main game memory struct. 
+// Main game memory struct.
 // This is where all of our game state and resources are stored.
 Game_Memory :: struct {
 	//Game state
@@ -129,7 +129,7 @@ Game_Memory :: struct {
 	run:               bool,
 	won_at:            f64,
 	initialized:       bool,
-	entities:          hm.Handle_Map(Entity, Entity_Handle, MAX_ENTITIES),
+	entities:          hm.Dynamic_Handle_Map(Entity, Entity_Handle),
 	player_handle:     Entity_Handle,
 	main_menu:         Menu,
 	options_menu:      Menu,
@@ -194,7 +194,7 @@ init :: proc() {
 	// Shader stuff - TODO
 	//init_shaders()
 
-	//load our texture atlas, defer unloading the memory. 
+	//load our texture atlas, defer unloading the memory.
 	atlas_image := rl.LoadImageFromMemory(".png", raw_data(ATLAS_DATA), i32(len(ATLAS_DATA))) //load the raw data into atlas_image
 	defer (rl.UnloadImage(atlas_image))
 
@@ -205,7 +205,6 @@ init :: proc() {
 		state = .mainMenu,
 		atlas = rl.LoadTextureFromImage(atlas_image),
 		run = true,
-		entities = hm.make(Entity, Entity_Handle, MAX_ENTITIES, context.allocator),
 		graphics_settings = Graphics_Settings {
 			borderless = false,
 			windowed = true,
@@ -214,9 +213,11 @@ init :: proc() {
 		game_camera = {zoom = 1, offset = {0, 0}, rotation = 0},
 		//game_shader = Game_Shader{},
 	}
+
+	hm.dynamic_init(&g.entities, context.temp_allocator)
 	rl.SetShapesTexture(atlas, SHAPES_TEXTURE_RECT)
 
-	//This clears the handlemap and creates the player handle. 
+	//This clears the handlemap and creates the player handle.
 	reset_handles()
 
 	//fonts
@@ -253,7 +254,7 @@ init :: proc() {
 }
 
 // Main update loop
-// Handles input first, THEN updates entities accordingly. 
+// Handles input first, THEN updates entities accordingly.
 update :: proc() {
 	update_camera()
 
@@ -278,8 +279,7 @@ update :: proc() {
 	if (rl.WindowShouldClose()) {g.run = !g.run}
 
 	//Control game state
-	#partial switch (g.state) 
-	{
+	#partial switch (g.state) {
 	case .mainMenu:
 		update_menu_generic(&g.main_menu)
 	case .play:
@@ -309,8 +309,8 @@ update_play :: proc() {
 
 	if rl.IsMouseButtonPressed(.LEFT) {
 		m_pos_world := rl.GetScreenToWorld2D(rl.GetMousePosition(), game_camera())
-		ent_iter := hm.make_iter(&g.entities)
-		for e, h in hm.iter(&ent_iter) {
+		ent_iter := hm.iterator_make(&g.entities)
+		for e, h in hm.iterate(&ent_iter) {
 			if rl.CheckCollisionPointRec(m_pos_world, e.rect) {
 				if h == g.player_handle {
 					//we clicked on the player
@@ -368,7 +368,7 @@ update_play :: proc() {
 		DEBUG_DRAW_COLLIDERS = !DEBUG_DRAW_COLLIDERS
 	}
 
-	//Pause game 
+	//Pause game
 	if rl.IsKeyPressed(.ESCAPE) {
 		//delete_current_level()
 		g.state = .pause
@@ -442,8 +442,7 @@ draw :: proc() {
 	fade: f32
 	fade = 1
 	ENTITES_DRAWN = 0
-	#partial switch (g.state) 
-	{
+	#partial switch (g.state) {
 	case .mainMenu:
 		draw_menu_generic(&g.main_menu, fade)
 	case .play:
@@ -603,11 +602,11 @@ refresh_globals :: proc() {
 	//GLOB_player.anim = animation_create(.Frog_Move)
 }
 
-//Reloads all global data needed for the hot-reload to function without losing references 
-//to our sounds and atlas. 
-//This also re-creates our atlas. Our Hot-Reload.bat runs the atlas_builder lib, re-generating our 
-//atlas and adding any added textures. 
-//This usually breaks things regarless. 
+//Reloads all global data needed for the hot-reload to function without losing references
+//to our sounds and atlas.
+//This also re-creates our atlas. Our Hot-Reload.bat runs the atlas_builder lib, re-generating our
+//atlas and adding any added textures.
+//This usually breaks things regarless.
 /*HIT_SOUND :: #load("../assets/sounds/hit.wav")
 LAND_SOUND :: #load("../assets/sounds/land.wav")
 WIN_SOUND :: #load("../assets/sounds/win.wav")*/
@@ -629,7 +628,7 @@ reload_global_data :: proc() {
 	edit_tex = 0
 }
 
-//Clear the handles in our handlemap, and re-create player handle. 
+//Clear the handles in our handlemap, and re-create player handle.
 reset_handles :: proc() {
 	hm.clear(&g.entities)
 	create_player_entity({0, 0})

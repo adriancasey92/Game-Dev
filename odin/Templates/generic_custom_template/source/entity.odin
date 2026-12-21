@@ -1,14 +1,13 @@
 package game
 
-import hm "../handle_map"
+import hm "core:container/handle_map"
 import "core:fmt"
 import "core:math/linalg"
 import "core:math/rand"
-import rl "vendor:raylib"
 
 MAX_ENTITIES :: 15000
 
-Entity_Handle :: distinct hm.Handle
+Entity_Handle :: distinct hm.Handle32
 
 Entity :: struct {
 	handle:              Entity_Handle,
@@ -232,23 +231,22 @@ create_goblin :: proc(pos: Vec2) -> Entity_Handle {
 }
 
 update_entities :: proc(dt: f32) {
-	//iter := hm.make_iter(&g.entities)
-	//     for e in hm.iter(&my_iter) {})
-	for &item in g.entities.items {
-		if hm.skip(item) {
+	iter := hm.iterator_make(&g.entities)
+	for e, h in hm.iterate(&iter) {
+		if e.kind == .player {
 			continue
 		}
-		update_entity_generic(item.handle, dt)
+		update_entity_generic(e.handle, dt)
 	}
 }
 
 update_entity_generic :: proc(entity_handle: Entity_Handle, dt: f32) {
-	if !hm.valid(g.entities, entity_handle) {
+	if !hm.is_valid(&g.entities, entity_handle) {
 		fmt.printf("Entity handle %v is not valid, cannot update it\n", entity_handle)
 		return
 	}
 
-	ent := hm.get(g.entities, entity_handle)
+	ent := hm.dynamic_get(&g.entities, entity_handle)
 	if ent == nil {
 		fmt.printf("Entity with handle %v not found\n", entity_handle)
 		return
@@ -280,11 +278,11 @@ update_entity_generic :: proc(entity_handle: Entity_Handle, dt: f32) {
 
 update_enemy_generic :: proc(entity_handle: Entity_Handle, dt: f32) {
 	//player := get_player()
-	if !hm.valid(g.entities, entity_handle) {
+	if !hm.is_valid(&g.entities, entity_handle) {
 		fmt.printf("Entity handle %v is not valid, cannot update it\n", entity_handle)
 		return
 	}
-	ent := hm.get(g.entities, entity_handle)
+	ent := hm.dynamic_get(&g.entities, entity_handle)
 	if ent == nil {
 		fmt.printf("Entity with handle %v not found\n", entity_handle)
 		return
@@ -338,7 +336,7 @@ update_enemy_generic :: proc(entity_handle: Entity_Handle, dt: f32) {
 	}
 
 
-	//update the y velocity 
+	//update the y velocity
 	ent.pos += (ent.vel * dt)
 
 	//create_trail_effect(&g.particle_system, ent.pos, ent.vel)
@@ -408,7 +406,7 @@ update_enemy_generic :: proc(entity_handle: Entity_Handle, dt: f32) {
 		}
 	}
 
-	//checking if we have collided with feet collider - if we aren't moving we are idle. 
+	//checking if we have collided with feet collider - if we aren't moving we are idle.
 	/*for platform in level.platforms {
 		if platform.exists {
 			//feet collider
@@ -532,19 +530,18 @@ update_enemy_generic :: proc(entity_handle: Entity_Handle, dt: f32) {
 }
 
 rotate_entity :: proc(entity_handle: Entity_Handle) {
-	if !hm.valid(g.entities, entity_handle) {
+	if !hm.is_valid(&g.entities, entity_handle) {
 		fmt.printf("Entity handle %v is not valid, cannot rotate it\n", entity_handle)
 		return
 	}
 
-	ent := hm.get(g.entities, entity_handle)
+	ent := hm.dynamic_get(&g.entities, entity_handle)
 	if ent == nil {
 		fmt.printf("Entity with handle %v not found, cannot rotate it\n", entity_handle)
 		return
 	}
 
-	#partial switch (ent.orientation) 
-	{
+	#partial switch (ent.orientation) {
 	case .rot_left:
 		ent.jumping_direction = .left
 		if ent.dir == .left {
@@ -559,7 +556,7 @@ rotate_entity :: proc(entity_handle: Entity_Handle) {
 				1,
 			}
 		} else if ent.dir == .right {
-			//Right = facing up 
+			//Right = facing up
 			ent.corner_collider = {ent.pos.x, ent.pos.y + 3, 1, 1}
 			ent.feet_collider = {
 				ent.rect.x + ent.rect.width - 1,
@@ -580,7 +577,7 @@ rotate_entity :: proc(entity_handle: Entity_Handle) {
 	case .rot_right:
 		ent.jumping_direction = .right
 		if ent.dir == .right {
-			//Right = facing down 
+			//Right = facing down
 			ent.corner_collider = {ent.pos.x, ent.pos.y - 3, 1, 1}
 			//ent.corner_collider = {ent.pos.x + 4, ent.pos.y - 2, 4, 4}
 			ent.feet_collider = {ent.pos.x, ent.pos.y - ent.rect.height / 2, 1, 6}
@@ -592,7 +589,7 @@ rotate_entity :: proc(entity_handle: Entity_Handle) {
 	case .upside_down:
 		ent.jumping_direction = .down
 		if ent.dir == .left {
-			//Right = facing down 
+			//Right = facing down
 			ent.corner_collider = {ent.pos.x - 3, ent.pos.y, 1, 1}
 			//ent.corner_collider = {ent.pos.x + 4, ent.pos.y - 2, 4, 4}
 			ent.feet_collider = {ent.pos.x - ent.rect.width / 2, ent.pos.y, 6, 1}
@@ -604,12 +601,12 @@ rotate_entity :: proc(entity_handle: Entity_Handle) {
 	}
 }
 
-//Updates collision boxes. 
+//Updates collision boxes.
 //TODO - Fix this, the implementation is awful.
 //Pulls the current animation texture from the atlas, and uses that rect to adjust
 //the collision boxes.
 update_entity_colliders :: proc(entity_handle: Entity_Handle) {
-	p := hm.get(g.entities, entity_handle)
+	p := hm.dynamic_get(&g.entities, entity_handle)
 	if p == nil {
 		fmt.printf("Err - Player pointer nil!\n")
 		return
@@ -644,11 +641,11 @@ update_entity_colliders :: proc(entity_handle: Entity_Handle) {
 }
 
 entity_dir_change :: proc(e: Entity_Handle, dir: Entity_Direction) {
-	if !hm.valid(g.entities, e) {
+	if !hm.is_valid(&g.entities, e) {
 		fmt.printf("Entity handle %v is not valid, cannot check direction\n", e)
 		return
 	}
-	ent := hm.get(g.entities, e)
+	ent := hm.dynamic_get(&g.entities, e)
 	#partial switch dir {
 	case .left:
 		ent.dir = .left

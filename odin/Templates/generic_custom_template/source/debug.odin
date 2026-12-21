@@ -1,6 +1,6 @@
 package game
 
-import hm "../handle_map"
+import hm "core:container/handle_map"
 import rl "vendor:raylib"
 
 DEBUG_DRAW: bool
@@ -49,7 +49,7 @@ debug_player_draw :: proc() {
 
 //Draws debug info for an entity relative to pos (top left corner of Debug box)
 debug_draw_entity :: proc(entity_handle: Entity_Handle, pos: Vec2) {
-	entity := hm.get(g.entities, entity_handle)
+	entity := hm.dynamic_get(&g.entities, entity_handle)
 	if entity == nil {
 		return
 	}
@@ -119,9 +119,9 @@ debug_draw_entity :: proc(entity_handle: Entity_Handle, pos: Vec2) {
 	}
 }
 
-//Returns the information for the entity based on the info variable. 
+//Returns the information for the entity based on the info variable.
 get_entity_info :: proc(entity_handle: Entity_Handle, info: cstring) -> cstring {
-	entity := hm.get(g.entities, entity_handle)
+	entity := hm.dynamic_get(&g.entities, entity_handle)
 	if entity == nil {
 		return "Entity not found"
 	}

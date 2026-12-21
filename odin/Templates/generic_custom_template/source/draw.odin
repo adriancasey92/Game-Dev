@@ -1,5 +1,5 @@
 package game
-import hm "../handle_map"
+import hm "core:container/handle_map"
 import "core:fmt"
 import rl "vendor:raylib"
 
@@ -74,8 +74,8 @@ draw_entities_in_level :: proc(fade: f32) {
 	//Iterate over the active chunks
 	for key, val in g.level.active_chunks {
 		for &ent in val.entities {
-			//Skips entity with idx 0
-			if hm.skip_from_handle(ent) {continue}
+			//Skips player
+			if ent == g.player_handle {continue}
 			//Skips entity if it is not within current level
 			//fmt.printf("Drawing entity in level with handle %v\n", ent)
 			if within_camera_bounds(ent) == false {continue}
@@ -87,11 +87,11 @@ draw_entities_in_level :: proc(fade: f32) {
 
 draw_entity_generic :: proc(entity_handle: Entity_Handle, fade: f32) {
 	//fmt.printf("Drawing entity with handle %v\n", entity_handle)
-	if !hm.valid(g.entities, entity_handle) {
+	if !hm.is_valid(&g.entities, entity_handle) {
 		fmt.printf("Entity handle %v is not valid, cannot draw it\n", entity_handle)
 		return
 	}
-	ent := hm.get(g.entities, entity_handle)
+	ent := hm.dynamic_get(&g.entities, entity_handle)
 
 	if ent == nil {
 		fmt.printf("Entity with handle %v not found\n", entity_handle)
@@ -169,7 +169,7 @@ draw_entity_generic :: proc(entity_handle: Entity_Handle, fade: f32) {
 
 // Draws the colliders of an entity for debugging purposes
 draw_entity_colliders :: proc(entity_handle: Entity_Handle) {
-	ent := hm.get(g.entities, entity_handle)
+	ent := hm.dynamic_get(&g.entities, entity_handle)
 
 	rl.DrawRectangleLines(
 		i32(ent.rect.x),
@@ -217,8 +217,7 @@ draw_visual_chunk :: proc(coord: ChunkCoord, chunk: Visual_Chunk, camera: rl.Cam
 draw_tile :: proc(sprite_id: Sprite_ID, tile_pos: Vec2) {
 	//fmt.printf("Draw_tile %v\n", tile_pos)
 	col := rl.PINK
-	#partial switch sprite_id 
-	{
+	#partial switch sprite_id {
 	case .GRASS_TILE:
 		col = rl.GREEN
 	case .STONE_TILE:
@@ -233,8 +232,7 @@ draw_tile :: proc(sprite_id: Sprite_ID, tile_pos: Vec2) {
 draw_sprite_at_screen_pos :: proc(sprite_id: Sprite_ID, pos: Vec2) {
 
 	col := rl.PINK
-	#partial switch sprite_id 
-	{
+	#partial switch sprite_id {
 	case .GRASS_TILE:
 		col = rl.GREEN
 	case .STONE_TILE:
