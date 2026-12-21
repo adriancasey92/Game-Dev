@@ -178,24 +178,17 @@ draw_image :: proc(to: ^Image, from: Image, source: Rect, pos: Vec2i) {
 			dx := pos.x + int(sxf)
 			dy := pos.y + int(syf)
 
-			if dx < 0 || dx >= to.width {
-				continue
-			}
-
-			if dy < 0 || dy >= to.height {
-				continue
-			}
+			if dx < 0 || dx >= to.width {continue}
+			if dy < 0 || dy >= to.height {continue}
 
 			from_idx := sy * from.width + sx
 			to_idx := dy * to.width + dx
-
 
 			if to.data[to_idx].a == 0 {
 				to.data[to_idx] = from.data[from_idx]
 			} else {
 				f := color_f32(from.data[from_idx])
 				t := color_f32(to.data[to_idx])
-
 				to.data[to_idx] = color_from_f32(t * (1 - f.a) + f * f.a)
 			}
 		}
@@ -268,7 +261,7 @@ load_png_tileset :: proc(filename: string) -> (Tileset, bool) {
 	assert(img.height % TILE_SIZE == 0, "Tileset height is not divisbile by TILE_SIZE!")
 
 	t := Tileset {
-		pixels              = slice.clone(slice.reinterpret([]Color, img.pixels.buf[:])),
+		pixels              = slice.clone(slice.reinterpret([]Color, img.pixels[:])),
 		offset              = {0, 0},
 		pixels_size         = {img.width, img.height},
 		visible_pixels_size = {img.width, img.height},
@@ -346,7 +339,7 @@ load_tileset :: proc(filename: string) -> (Tileset, bool) {
 			#partial switch &cv in c {
 			case ase.Cel_Chunk:
 				if cv.layer_index in visible_layers {
-					if _, ok := cv.cel.(ase.Com_Image_Cel); !ok {
+					if _, ok := cv.cel.(ase.Com_Image_Cel); ok {
 						append(&cels, &cv)
 					}
 				}
@@ -636,7 +629,7 @@ load_png_texture_data :: proc(filename: string, textures: ^[dynamic]Texture_Data
 		document_size = {img.width, img.height},
 		duration      = 0,
 		name          = asset_name(filename),
-		pixels        = slice.clone(slice.reinterpret([]Color, img.pixels.buf[:])),
+		pixels        = slice.clone(slice.reinterpret([]Color, img.pixels[:])),
 	}
 
 	append(textures, td)

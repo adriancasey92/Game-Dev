@@ -5,7 +5,7 @@ import "base:runtime"
 import "core:encoding/json"
 import "core:fmt"
 import "core:math"
-import os "core:os/old"
+import "core:os"
 import rl "vendor:raylib"
 
 // Binary file format constants
@@ -327,8 +327,8 @@ load_collision_chunk_binary :: proc(coord: ChunkCoord) -> Collision_Chunk {
 	filepath := get_collision_chunk_path(coord)
 	defer delete(filepath)
 
-	data, err := os.read_entire_file(filepath)
-	if !err {
+	data, err := os.read_entire_file_from_path(filepath, context.allocator)
+	if err != nil {
 		fmt.printf("Could not read collision chunk file: %s\n", filepath)
 		return generate_default_collision_chunk(coord)
 	}
@@ -336,8 +336,8 @@ load_collision_chunk_binary :: proc(coord: ChunkCoord) -> Collision_Chunk {
 
 	//start reading data
 	offset := 0
-	chunk_x := (cast(^i32)&data[offset])^;offset += 4
-	chunk_y := (cast(^i32)&data[offset])^;offset += 4
+	chunk_x := (cast(^i32)&data[offset])^; offset += 4
+	chunk_y := (cast(^i32)&data[offset])^; offset += 4
 	// Verify chunk coordinates match
 	if chunk_x != coord.x || chunk_y != coord.y {
 		fmt.printf("Chunk coordinate mismatch in file: %s\n", filepath)
@@ -378,8 +378,8 @@ load_collision_chunk_from_json :: proc(coord: ChunkCoord) -> Collision_Chunk {
 	filepath := get_collision_chunk_json_path(coord)
 	defer delete(filepath)
 
-	data, read_ok := os.read_entire_file(filepath)
-	if !read_ok {
+	data, read_ok := os.read_entire_file_from_path(filepath, context.allocator)
+	if read_ok != nil {
 		fmt.printf("%s Could not read collision chunk JSON: %s\n", f_name, filepath)
 		return generate_default_collision_chunk(coord)
 	}
@@ -423,7 +423,7 @@ load_visual_chunk_from_json :: proc(coord: ChunkCoord) -> Visual_Chunk {
 	filepath := get_visual_chunk_json_path(coord)
 	defer delete(filepath)
 
-	data, err := os.read_entire_file_from_filename_or_err(filepath)
+	data, err := os.read_entire_file_from_path(filepath, context.allocator)
 	if err != nil {
 		fmt.printf("Could not read visual chunk JSON: %s\n%s", filepath, err)
 		//return generate_default_visual_chunk(coord)
@@ -458,7 +458,7 @@ load_visual_chunk_from_json :: proc(coord: ChunkCoord) -> Visual_Chunk {
 
 	// Convert entities
 	for json_entity in json_chunk.entities {
-		//create entity_handle 
+		//create entity_handle
 		{
 			fmt.printf(
 				"Creating entity from JSON: kind=%v, pos=%v\n",
@@ -495,7 +495,7 @@ save_collision_chunk_to_json :: proc(coord: ChunkCoord, chunk: Collision_Chunk) 
 	defer delete(filepath)
 
 	// Create directory if it doesn't exist
-	os.make_directory("data/chunks/collision", 0o755)
+	os.make_directory("data/chunks/collision")
 
 	// Convert to JSON structure
 	json_chunk := JSON_Collision_Chunk {
@@ -520,7 +520,7 @@ save_collision_chunk_to_json :: proc(coord: ChunkCoord, chunk: Collision_Chunk) 
 
 	// Write to file
 	write_ok := os.write_entire_file(filepath, json_data)
-	if !write_ok {
+	if write_ok != nil {
 		fmt.printf("Failed to save collision chunk JSON: %s\n", filepath)
 	} else {
 		fmt.printf("Saved collision chunk (%d, %d) to JSON\n", coord.x, coord.y)
@@ -532,7 +532,7 @@ save_visual_chunk_to_json :: proc(coord: ChunkCoord, chunk: Visual_Chunk) {
 	defer delete(filepath)
 
 	// Create directory if it doesn't exist
-	os.make_directory("data/chunks/visual", 0o755)
+	os.make_directory("data/chunks/visual")
 
 	// Convert to JSON structure
 	json_chunk := JSON_Visual_Chunk {
@@ -579,7 +579,7 @@ save_visual_chunk_to_json :: proc(coord: ChunkCoord, chunk: Visual_Chunk) {
 
 	// Write to file
 	write_ok := os.write_entire_file(filepath, json_data)
-	if !write_ok {
+	if write_ok != nil {
 		fmt.printf("Failed to save visual chunk JSON: %s\n", filepath)
 	} else {
 		fmt.printf("Saved visual chunk (%d, %d) to JSON\n", coord.x, coord.y)
@@ -595,8 +595,8 @@ save_visual_chunk_to_json :: proc(coord: ChunkCoord, chunk: Visual_Chunk) {
 // save_visual_chunk_to_disk -> save_visual_chunk_to_json
 
 // Binary visual chunk format:
-// [4 bytes: chunk_x] [4 bytes: chunk_y] 
-// [4096 bytes: sprite data] [4 bytes: entity_count] [entity_data...] 
+// [4 bytes: chunk_x] [4 bytes: chunk_y]
+// [4096 bytes: sprite data] [4 bytes: entity_count] [entity_data...]
 // [4 bytes: decoration_count] [decoration_data...]
 load_visual_chunk_binary :: proc(coord: ChunkCoord) -> Visual_Chunk {
 	f_name := "load_visual_chunk_binary::(coord:ChunkCoord)->Visual_Chunk : "
@@ -607,8 +607,8 @@ load_visual_chunk_binary :: proc(coord: ChunkCoord) -> Visual_Chunk {
 	}
 	filepath := get_visual_chunk_path(coord)
 	defer delete(filepath)
-	data, read_ok := os.read_entire_file(filepath)
-	if !read_ok {
+	data, read_ok := os.read_entire_file_from_path(filepath, context.allocator)
+	if read_ok != nil {
 		fmt.printf("Could not read visual chunk file: %s\n", filepath)
 		return generate_default_visual_chunk(coord)
 	}
@@ -620,8 +620,8 @@ load_visual_chunk_binary :: proc(coord: ChunkCoord) -> Visual_Chunk {
 
 	offset := 0
 	// Read header
-	chunk_x := (cast(^i32)&data[offset])^;offset += 4
-	chunk_y := (cast(^i32)&data[offset])^;offset += 4
+	chunk_x := (cast(^i32)&data[offset])^; offset += 4
+	chunk_y := (cast(^i32)&data[offset])^; offset += 4
 	// Verify coordinates
 	if chunk_x != coord.x || chunk_y != coord.y {
 		fmt.printf("%s Visual chunk coordinate mismatch in file: %s\n", f_name, filepath)
@@ -636,24 +636,24 @@ load_visual_chunk_binary :: proc(coord: ChunkCoord) -> Visual_Chunk {
 		}
 	}
 	// Read entities
-	entity_count := (cast(^i32)&data[offset])^;offset += 4
+	entity_count := (cast(^i32)&data[offset])^; offset += 4
 	fmt.printf("Entity count: %i\n", entity_count)
 	for i := 0; i < int(entity_count); i += 1 {
-		kind := (cast(^EntityKind)&data[offset])^;offset += 4
-		pos_x := (cast(^f32)&data[offset])^;offset += 4
-		pos_y := (cast(^f32)&data[offset])^;offset += 4
+		kind := (cast(^EntityKind)&data[offset])^; offset += 4
+		pos_x := (cast(^f32)&data[offset])^; offset += 4
+		pos_y := (cast(^f32)&data[offset])^; offset += 4
 		handle := create_entity(kind, {pos_x, pos_y})
 		append(&chunk.entities, handle)
 	}
 	// Read decorations
-	decoration_count := (cast(^i32)&data[offset])^;offset += 4
+	decoration_count := (cast(^i32)&data[offset])^; offset += 4
 	fmt.printf("%s Decoration count: %i\n", f_name, decoration_count)
 	for i := 0; i < int(decoration_count); i += 1 {
 		decoration := Decoration{}
-		decoration.pos.x = (cast(^f32)&data[offset])^;offset += 4
-		decoration.pos.y = (cast(^f32)&data[offset])^;offset += 4
+		decoration.pos.x = (cast(^f32)&data[offset])^; offset += 4
+		decoration.pos.y = (cast(^f32)&data[offset])^; offset += 4
 		//decoration.sprite = cast(Texture_Name)(cast(^u32)&data[offset])^;offset += 4
-		decoration.layer = (cast(^i32)&data[offset])^;offset += 4
+		decoration.layer = (cast(^i32)&data[offset])^; offset += 4
 		append(&chunk.decorations, decoration)
 	}
 
@@ -668,14 +668,14 @@ save_collision_chunk_binary :: proc(coord: ChunkCoord, chunk: Collision_Chunk) {
 	filepath := get_collision_chunk_path(coord)
 	defer delete(filepath)
 	// Create directory if it doesn't exist
-	os.make_directory("data/chunks/collision", 0)
+	os.make_directory("data/chunks/collision")
 	// Calculate file size
 	file_size := 12 + CHUNK_SIZE * CHUNK_SIZE
 	data := make([]u8, file_size)
 	defer delete(data)
 	offset := 0
-	(cast(^i32)&data[offset])^ = coord.x;offset += 4
-	(cast(^i32)&data[offset])^ = coord.y;offset += 4
+	(cast(^i32)&data[offset])^ = coord.x; offset += 4
+	(cast(^i32)&data[offset])^ = coord.y; offset += 4
 	// Write tile data
 	for y in 0 ..< CHUNK_SIZE {
 		for x in 0 ..< CHUNK_SIZE {
@@ -685,7 +685,7 @@ save_collision_chunk_binary :: proc(coord: ChunkCoord, chunk: Collision_Chunk) {
 	}
 	// Write to file
 	write_ok := os.write_entire_file(filepath, data)
-	if !write_ok {
+	if write_ok != nil {
 		fmt.printf("Failed to save collision chunk: %s\n", filepath)
 	} else {
 		fmt.printf("Saved collision chunk (%d, %d) to binary file\n", coord.x, coord.y)
@@ -696,7 +696,7 @@ save_visual_chunk_to_disk :: proc(coord: ChunkCoord, chunk: Visual_Chunk) {
 	filepath := get_visual_chunk_path(coord)
 	defer delete(filepath)
 	// Create directory if it doesn't exist
-	os.make_directory("data/chunks/visual", 0o755)
+	os.make_directory("data/chunks/visual")
 	// Calculate file size
 	base_size := 8 + CHUNK_SIZE * CHUNK_SIZE * 4 + 8 // header + sprites + counts
 	entity_size := len(chunk.entities) * (4 * 4 + 4) // 4 floats + 1 u32 per entity
@@ -706,9 +706,9 @@ save_visual_chunk_to_disk :: proc(coord: ChunkCoord, chunk: Visual_Chunk) {
 	defer delete(data)
 	offset := 0
 	// Write header
-	(cast(^i32)&data[offset])^ = VISUAL_CHUNK_VERSION;offset += 4
-	(cast(^i32)&data[offset])^ = coord.x;offset += 4
-	(cast(^i32)&data[offset])^ = coord.y;offset += 4
+	(cast(^i32)&data[offset])^ = VISUAL_CHUNK_VERSION; offset += 4
+	(cast(^i32)&data[offset])^ = coord.x; offset += 4
+	(cast(^i32)&data[offset])^ = coord.y; offset += 4
 
 	// Write sprite data
 	for y in 0 ..< CHUNK_SIZE {
@@ -719,26 +719,26 @@ save_visual_chunk_to_disk :: proc(coord: ChunkCoord, chunk: Visual_Chunk) {
 	}
 
 	// Write entities
-	(cast(^i32)&data[offset])^ = i32(len(chunk.entities));offset += 4
+	(cast(^i32)&data[offset])^ = i32(len(chunk.entities)); offset += 4
 	for handle in chunk.entities {
 		e := hm.get(g.entities, handle)
-		(cast(^f32)&data[offset])^ = e.pos.x;offset += 4
-		(cast(^f32)&data[offset])^ = e.pos.y;offset += 4
-		(cast(^f32)&data[offset])^ = e.vel.x;offset += 4
-		(cast(^f32)&data[offset])^ = e.vel.y;offset += 4
+		(cast(^f32)&data[offset])^ = e.pos.x; offset += 4
+		(cast(^f32)&data[offset])^ = e.pos.y; offset += 4
+		(cast(^f32)&data[offset])^ = e.vel.x; offset += 4
+		(cast(^f32)&data[offset])^ = e.vel.y; offset += 4
 		//(cast(^u32)&data[offset])^ = cast(u32)entity.sprite;offset += 4
 	}
 	// Write decorations
-	(cast(^i32)&data[offset])^ = i32(len(chunk.decorations));offset += 4
+	(cast(^i32)&data[offset])^ = i32(len(chunk.decorations)); offset += 4
 	for decoration in chunk.decorations {
-		(cast(^f32)&data[offset])^ = decoration.pos.x;offset += 4
-		(cast(^f32)&data[offset])^ = decoration.pos.y;offset += 4
+		(cast(^f32)&data[offset])^ = decoration.pos.x; offset += 4
+		(cast(^f32)&data[offset])^ = decoration.pos.y; offset += 4
 		//(cast(^u32)&data[offset])^ = cast(u32)decoration.sprite;offset += 4
-		(cast(^i32)&data[offset])^ = decoration.layer;offset += 4
+		(cast(^i32)&data[offset])^ = decoration.layer; offset += 4
 	}
 	// Write to file
 	write_ok := os.write_entire_file(filepath, data)
-	if !write_ok {
+	if write_ok != nil {
 		fmt.printf("Failed to save visual chunk: %s\n", filepath)
 	} else {
 		fmt.printf("Saved visual chunk (%d, %d) to binary file\n", coord.x, coord.y)
@@ -798,7 +798,7 @@ update_level :: proc(level: ^Level, dt: f32) {
 	for coord in level.active_chunks {
 		chunk := &level.active_chunks[coord]
 		for entity_handle in chunk.entities {
-			// Skip player 
+			// Skip player
 			if (entity_handle.idx != 1) {
 				update_entity_generic(entity_handle, dt)
 				continue

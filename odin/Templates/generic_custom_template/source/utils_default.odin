@@ -13,7 +13,7 @@ _read_entire_file :: proc(
 	data: []byte,
 	success: bool,
 ) {
-	info, err := os.read_entire_file(name, allocator, loc)
+	info, err := os.read_entire_file_from_path(name, allocator, loc)
 	return info, err == nil
 }
 

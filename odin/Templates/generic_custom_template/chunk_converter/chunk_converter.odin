@@ -6,7 +6,6 @@ import "core:encoding/json"
 import "core:fmt"
 import "core:log"
 import "core:os"
-import "core:os/old"
 import "core:path/filepath"
 import "core:strconv"
 import "core:strings"
@@ -408,7 +407,7 @@ convert_directory :: proc(config: Config) {
 			if file_info.chunk_type == "collision" {
 				output_dir, err := filepath.join({config.output_path, type, "/collision"})
 				fmt.printf("Output dir: %s\n", output_dir)
-				//If directory doesn't exist, create it. 
+				//If directory doesn't exist, create it.
 				if !os.exists(output_dir) {
 					fmt.printf("Creating dir: %s\n", output_dir)
 					err := os.make_directory(output_dir)
@@ -556,7 +555,7 @@ find_chunks_in_dir :: proc(dir_path: string, files: ^[dynamic]FileInfo, recursiv
 load_collision_chunk_binary :: proc(filepath: string) -> (Collision_Chunk, bool) {
 	chunk := Collision_Chunk{}
 	// Try to read binary file
-	data, read_ok := os.read_entire_file(filepath, context.allocator)
+	data, read_ok := os.read_entire_file_from_path(filepath, context.allocator)
 	if read_ok != nil {
 		fmt.printf("Could not read collision chunk file: %s\n", filepath)
 		return chunk, false
@@ -568,8 +567,8 @@ load_collision_chunk_binary :: proc(filepath: string) -> (Collision_Chunk, bool)
 		s = data,
 	}
 	offset := 0
-	chunk_x := (cast(^i32)&data[offset])^;offset += 4
-	chunk_y := (cast(^i32)&data[offset])^;offset += 4
+	chunk_x := (cast(^i32)&data[offset])^; offset += 4
+	chunk_y := (cast(^i32)&data[offset])^; offset += 4
 	tile_data_start := 8
 	for y in 0 ..< CHUNK_SIZE {
 		for x in 0 ..< CHUNK_SIZE {
@@ -583,7 +582,7 @@ load_collision_chunk_binary :: proc(filepath: string) -> (Collision_Chunk, bool)
 
 load_collision_chunk_json :: proc(filepath: string) -> (Collision_Chunk, bool) {
 	chunk := Collision_Chunk{}
-	data, read_ok := os.read_entire_file(filepath, context.allocator)
+	data, read_ok := os.read_entire_file_from_path(filepath, context.allocator)
 	if read_ok != nil {
 		fmt.printf("Could not read collision chunk JSON: %s\n", filepath)
 		return chunk, false
@@ -691,7 +690,7 @@ load_visual_chunk_json :: proc(filepath: string) -> (Visual_Chunk, bool) {
 		is_dirty    = false,
 	}
 
-	data, read_ok := os.read_entire_file(filepath, context.allocator)
+	data, read_ok := os.read_entire_file_from_path(filepath, context.allocator)
 	if read_ok != nil {
 		fmt.printf("Could not read visual chunk JSON: %s\n", filepath)
 		return chunk, false
@@ -778,7 +777,7 @@ load_visual_chunk_binary :: proc(filepath: string) -> (Visual_Chunk, bool) {
 		is_dirty    = false,
 	}
 
-	data, read_ok := os.read_entire_file(filepath, context.allocator)
+	data, read_ok := os.read_entire_file_from_path(filepath, context.allocator)
 	if read_ok != nil {
 		fmt.printf("Could not read visual chunk file: %s\n", filepath)
 		//return generate_default_visual_chunk(coord)
@@ -793,8 +792,8 @@ load_visual_chunk_binary :: proc(filepath: string) -> (Visual_Chunk, bool) {
 	// Read header
 	offset := 0
 	//version := (cast(^i32)&data[offset])^;offset += 4
-	chunk_x := (cast(^i32)&data[offset])^;offset += 4
-	chunk_y := (cast(^i32)&data[offset])^;offset += 4
+	chunk_x := (cast(^i32)&data[offset])^; offset += 4
+	chunk_y := (cast(^i32)&data[offset])^; offset += 4
 
 	//check that our filename coord matches the loaded coords
 	bin_coord := get_coord_from_filepath(filepath)
@@ -816,25 +815,25 @@ load_visual_chunk_binary :: proc(filepath: string) -> (Visual_Chunk, bool) {
 	}
 
 	// Read entities
-	entity_count := (cast(^i32)&data[offset])^;offset += 4
+	entity_count := (cast(^i32)&data[offset])^; offset += 4
 	fmt.printf("Load_Visual_Chunk_Binary\n")
 	for i in 0 ..< entity_count {
 		entity := Entity{}
-		entity.kind = cast(EntityKind)(cast(^u32)&data[offset])^;offset += 4
+		entity.kind = cast(EntityKind)(cast(^u32)&data[offset])^; offset += 4
 		fmt.printf("EntityKind: %v\n", entity.kind)
-		entity.pos.x = (cast(^f32)&data[offset])^;offset += 4
-		entity.pos.y = (cast(^f32)&data[offset])^;offset += 4
+		entity.pos.x = (cast(^f32)&data[offset])^; offset += 4
+		entity.pos.y = (cast(^f32)&data[offset])^; offset += 4
 		append(&chunk.entities, entity)
 	}
 
 	// Read decorations
-	decoration_count := (cast(^i32)&data[offset])^;offset += 4
+	decoration_count := (cast(^i32)&data[offset])^; offset += 4
 	for i in 0 ..< decoration_count {
 		decoration := Decoration{}
-		decoration.pos.x = (cast(^f32)&data[offset])^;offset += 4
-		decoration.pos.y = (cast(^f32)&data[offset])^;offset += 4
-		decoration.sprite = cast(Sprite_ID)(cast(^u32)&data[offset])^;offset += 4
-		decoration.layer = (cast(^i32)&data[offset])^;offset += 4
+		decoration.pos.x = (cast(^f32)&data[offset])^; offset += 4
+		decoration.pos.y = (cast(^f32)&data[offset])^; offset += 4
+		decoration.sprite = cast(Sprite_ID)(cast(^u32)&data[offset])^; offset += 4
+		decoration.layer = (cast(^i32)&data[offset])^; offset += 4
 		append(&chunk.decorations, decoration)
 	}
 	return chunk, true // Placeholder
@@ -911,8 +910,8 @@ save_visual_chunk_binary :: proc(filepath: string, chunk: Visual_Chunk) -> bool 
 
 	offset := 0
 	// Write header
-	(cast(^i32)&data[offset])^ = chunk.coord_x;offset += 4
-	(cast(^i32)&data[offset])^ = chunk.coord_y;offset += 4
+	(cast(^i32)&data[offset])^ = chunk.coord_x; offset += 4
+	(cast(^i32)&data[offset])^ = chunk.coord_y; offset += 4
 
 	// Write sprite data
 	for y in 0 ..< CHUNK_SIZE {
@@ -924,20 +923,20 @@ save_visual_chunk_binary :: proc(filepath: string, chunk: Visual_Chunk) -> bool 
 	length := i32(len(chunk.entities))
 	fmt.printf("Num entities in visual chunk: %i\n", length)
 	// Write entities
-	(cast(^i32)&data[offset])^ = length;offset += 4
+	(cast(^i32)&data[offset])^ = length; offset += 4
 	for entity in chunk.entities {
-		(cast(^u32)&data[offset])^ = cast(u32)entity.kind;offset += 4
-		(cast(^f32)&data[offset])^ = entity.pos.x;offset += 4
-		(cast(^f32)&data[offset])^ = entity.pos.y;offset += 4
+		(cast(^u32)&data[offset])^ = cast(u32)entity.kind; offset += 4
+		(cast(^f32)&data[offset])^ = entity.pos.x; offset += 4
+		(cast(^f32)&data[offset])^ = entity.pos.y; offset += 4
 	}
 
 	// Write decorations
-	(cast(^i32)&data[offset])^ = i32(len(chunk.decorations));offset += 4
+	(cast(^i32)&data[offset])^ = i32(len(chunk.decorations)); offset += 4
 	for decoration in chunk.decorations {
-		(cast(^f32)&data[offset])^ = decoration.pos.x;offset += 4
-		(cast(^f32)&data[offset])^ = decoration.pos.y;offset += 4
-		(cast(^u32)&data[offset])^ = cast(u32)decoration.sprite;offset += 4
-		(cast(^i32)&data[offset])^ = decoration.layer;offset += 4
+		(cast(^f32)&data[offset])^ = decoration.pos.x; offset += 4
+		(cast(^f32)&data[offset])^ = decoration.pos.y; offset += 4
+		(cast(^u32)&data[offset])^ = cast(u32)decoration.sprite; offset += 4
+		(cast(^i32)&data[offset])^ = decoration.layer; offset += 4
 	}
 
 	// Write to file

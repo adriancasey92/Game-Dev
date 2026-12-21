@@ -6,7 +6,7 @@ package game
 import hm "../handle_map"
 import "core:log"
 import "core:math/rand"
-import "core:os	"
+import "core:os"
 import "core:strings"
 import rl "vendor:raylib"
 //import "core:time"
